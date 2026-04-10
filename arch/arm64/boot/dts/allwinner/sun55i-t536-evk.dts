@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+// Copyright (C) 2026 qianfan Zhao <qianfanguijin@163.com>
+
+/dts-v1/;
+
+#include "sun55i-t536.dtsi"
+
+/ {
+	model = "T536";
+	compatible = "allwinner,sun55i-t536";
+
+	chosen {
+		bootargs = "earlycon=uart8250,mmio32,0x02600000 console=ttyS0,115200 init=/init";
+	};
+};
