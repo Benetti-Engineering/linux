@@ -2,6 +2,8 @@
 // Copyright (C) 2023-2024 Arm Ltd.
 
 #include <dt-bindings/interrupt-controller/arm-gic.h>
+#include <dt-bindings/clock/sun55i-t536-ccu.h>
+#include <dt-bindings/reset/sun55i-t536-ccu.h>
 
 / {
 	interrupt-parent = <&gic>;
@@ -73,6 +75,180 @@
 		#size-cells = <1>;
 		ranges = <0x0 0x0 0x0 0x40000000>;
 
+		ccu: clock-controller@2002000 {
+			compatible = "allwinner,sun55i-t536-ccu";
+			reg = <0x02002000 0x2000>;
+			clocks = <&osc24M>;
+			clock-names = "hosc";
+			#clock-cells = <1>;
+			#reset-cells = <1>;
+		};
+
+		uart0: serial@2600000 {
+			compatible = "snps,dw-apb-uart";
+			reg = <0x02600000 0x400>;
+			interrupts = <GIC_SPI 2 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&ccu CLK_BUS_UART0>;
+			resets = <&ccu RST_BUS_UART0>;
+			status = "disabled";
+		};
+
+		uart1: serial@2601000 {
+			compatible = "snps,dw-apb-uart";
+			reg = <0x2601000 0x400>;
+			interrupts = <GIC_SPI 3 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&ccu CLK_BUS_UART1>;
+			resets = <&ccu RST_BUS_UART1>;
+			status = "disabled";
+		};
+
+		uart2: serial@2602000 {
+			compatible = "snps,dw-apb-uart";
+			reg = <0x02602000 0x400>;
+			interrupts = <GIC_SPI 4 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&ccu CLK_BUS_UART2>;
+			resets = <&ccu RST_BUS_UART2>;
+			status = "disabled";
+		};
+
+		uart3: serial@2603000 {
+			compatible = "snps,dw-apb-uart";
+			reg = <0x02603000 0x400>;
+			interrupts = <GIC_SPI 5 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&ccu CLK_BUS_UART3>;
+			resets = <&ccu RST_BUS_UART3>;
+			status = "disabled";
+		};
+
+		uart4: serial@2604000 {
+			compatible = "snps,dw-apb-uart";
+			reg = <0x02604000 0x400>;
+			interrupts = <GIC_SPI 6 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&ccu CLK_BUS_UART4>;
+			resets = <&ccu RST_BUS_UART4>;
+			status = "disabled";
+		};
+
+		uart5: serial@2605000 {
+			compatible = "snps,dw-apb-uart";
+			reg = <0x02605000 0x400>;
+			interrupts = <GIC_SPI 7 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&ccu CLK_BUS_UART5>;
+			resets = <&ccu RST_BUS_UART5>;
+			status = "disabled";
+		};
+
+		uart6: serial@2606000 {
+			compatible = "snps,dw-apb-uart";
+			reg = <0x02606000 0x400>;
+			interrupts = <GIC_SPI 8 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&ccu CLK_BUS_UART6>;
+			resets = <&ccu RST_BUS_UART6>;
+			status = "disabled";
+		};
+
+		uart7: serial@2607000 {
+			compatible = "snps,dw-apb-uart";
+			reg = <0x02607000 0x400>;
+			interrupts = <GIC_SPI 9 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&ccu CLK_BUS_UART7>;
+			resets = <&ccu RST_BUS_UART7>;
+			status = "disabled";
+		};
+
+		uart8: serial@2608000 {
+			compatible = "snps,dw-apb-uart";
+			reg = <0x02608000 0x400>;
+			interrupts = <GIC_SPI 148 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&ccu CLK_BUS_UART8>;
+			resets = <&ccu RST_BUS_UART8>;
+			status = "disabled";
+		};
+
+		uart9: serial@2609000 {
+			compatible = "snps,dw-apb-uart";
+			reg = <0x02609000 0x400>;
+			interrupts = <GIC_SPI 149 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&ccu CLK_BUS_UART9>;
+			resets = <&ccu RST_BUS_UART9>;
+			status = "disabled";
+		};
+
+		uart10: serial@260a000 {
+			compatible = "snps,dw-apb-uart";
+			reg = <0x0260a000 0x400>;
+			interrupts = <GIC_SPI 150 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&ccu CLK_BUS_UART10>;
+			resets = <&ccu RST_BUS_UART10>;
+			status = "disabled";
+		};
+
+		uart11: serial@260b000 {
+			compatible = "snps,dw-apb-uart";
+			reg = <0x0260b000 0x400>;
+			interrupts = <GIC_SPI 151 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&ccu CLK_BUS_UART11>;
+			resets = <&ccu RST_BUS_UART11>;
+			status = "disabled";
+		};
+
+		uart12: serial@260c000 {
+			compatible = "snps,dw-apb-uart";
+			reg = <0x0260c000 0x400>;
+			interrupts = <GIC_SPI 152 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&ccu CLK_BUS_UART12>;
+			resets = <&ccu RST_BUS_UART12>;
+			status = "disabled";
+		};
+
+		uart13: serial@260d000 {
+			compatible = "snps,dw-apb-uart";
+			reg = <0x0260d000 0x400>;
+			interrupts = <GIC_SPI 153 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&ccu CLK_BUS_UART13>;
+			resets = <&ccu RST_BUS_UART13>;
+			status = "disabled";
+		};
+
+		uart14: serial@260e000 {
+			compatible = "snps,dw-apb-uart";
+			reg = <0x0260e000 0x400>;
+			interrupts = <GIC_SPI 154 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&ccu CLK_BUS_UART14>;
+			resets = <&ccu RST_BUS_UART14>;
+			status = "disabled";
+		};
+
 		gic: interrupt-controller@3400000 {
 			compatible = "arm,gic-v3";
 			#address-cells = <1>;
@@ -83,6 +259,230 @@
 			reg = <0x3400000 0x10000>,
 			      <0x3460000 0x100000>;
 			dma-noncoherent;
+		};
+
+		pio: pinctrl@3604000 {
+			compatible = "allwinner,sun55i-t536-pinctrl";
+			reg = <0x03604000 0x600>;
+			interrupts = <GIC_SPI 67 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 69 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 71 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 73 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 75 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 77 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 79 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 81 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 83 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 85 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 140 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&ccu CLK_APB1>, <&osc24M>;
+			clock-names = "apb", "hosc";
+			gpio-controller;
+			#gpio-cells = <3>;
+			interrupt-controller;
+			#interrupt-cells = <3>;
+
+			uart0_pb_pins: uart0-pb-pins {
+				pins = "PB9", "PB10";
+				allwinner,pinmux = <2>;
+				function = "uart0";
+			};
+
+			/omit-if-no-ref/
+			uart1_pg_pins: uart1-pg-pins {
+				pins = "PG6", "PG7";
+				function = "uart1";
+				allwinner,pinmux = <2>;
+			};
+
+			/omit-if-no-ref/
+			uart1_ph_pins: uart1-ph-pins {
+				pins = "PH0", "PH1";
+				function = "uart1";
+				allwinner,pinmux = <4>;
+			};
+
+			/omit-if-no-ref/
+			uart2_pb_pins: uart2-pb-pins {
+				pins = "PB0", "PB1";
+				function = "uart2";
+				allwinner,pinmux = <2>;
+			};
+
+			/omit-if-no-ref/
+			uart2_pd_pins: uart2-pd-pins {
+				pins = "PD20", "PD21";
+				function = "uart2";
+				allwinner,pinmux = <4>;
+			};
+
+			/omit-if-no-ref/
+			uart3_pd_pins: uart3-pd-pins {
+				pins = "PD14", "PD15";
+				function = "uart3";
+				allwinner,pinmux = <6>;
+			};
+
+			/omit-if-no-ref/
+			uart3_ph_pins: uart3-ph-pins {
+				pins = "PH4", "PH5";
+				function = "uart3";
+				allwinner,pinmux = <2>;
+			};
+
+			/omit-if-no-ref/
+			uart4_pi_pins: uart4-pi-pins {
+				pins = "PI13", "PI14";
+				function = "uart4";
+				allwinner,pinmux = <2>;
+			};
+
+			/omit-if-no-ref/
+			uart4_pe_pins: uart4-pe-pins {
+				pins = "PE1", "PE2";
+				function = "uart4";
+				allwinner,pinmux = <3>;
+			};
+
+			/omit-if-no-ref/
+			uart5_pe_pins: uart5-pe-pins {
+				pins = "PE13", "PE14";
+				function = "uart5";
+				allwinner,pinmux = <3>;
+			};
+
+			/omit-if-no-ref/
+			uart5_pk_pins: uart5-pk-pins {
+				pins = "PK16", "PK17";
+				function = "uart5";
+				allwinner,pinmux = <4>;
+			};
+
+			/omit-if-no-ref/
+			uart6_pe_pins: uart6-pe-pins {
+				pins = "PE11", "PE12";
+				function = "uart6";
+				allwinner,pinmux = <5>;
+			};
+
+			/omit-if-no-ref/
+			uart6_pi_pins: uart6-pi-pins {
+				pins = "PI6", "PI7";
+				function = "uart6";
+				allwinner,pinmux = <2>;
+			};
+
+			/omit-if-no-ref/
+			uart7_pb_pins: uart7-pb-pins {
+				pins = "PB13", "PB14";
+				function = "uart7";
+				allwinner,pinmux = <3>;
+			};
+
+			/omit-if-no-ref/
+			uart7_pk_pins: uart7-pk-pins {
+				pins = "PK12", "PK13";
+				function = "uart7";
+				allwinner,pinmux = <3>;
+			};
+
+			/omit-if-no-ref/
+			uart8_pb_pins: uart8-pb-pins {
+				pins = "PB4", "PB5";
+				function = "uart8";
+				allwinner,pinmux = <7>;
+			};
+
+			/omit-if-no-ref/
+			uart8_pd_pins: uart8-pd-pins {
+				pins = "PD10", "PD11";
+				function = "uart8";
+				allwinner,pinmux = <7>;
+			};
+
+			/omit-if-no-ref/
+			uart9_pd_pins: uart9-pd-pins {
+				pins = "PD0", "PD1";
+				function = "uart9";
+				allwinner,pinmux = <7>;
+			};
+
+			/omit-if-no-ref/
+			uart9_pi_pins: uart9-pi-pins {
+				pins = "PI2", "PI3";
+				function = "uart9";
+				allwinner,pinmux = <3>;
+			};
+
+			/omit-if-no-ref/
+			uart10_pd_pins: uart10-pd-pins {
+				pins = "PD4", "PD5";
+				function = "uart10";
+				allwinner,pinmux = <7>;
+			};
+
+			/omit-if-no-ref/
+			uart10_pj_pins: uart10-pj-pins {
+				pins = "PJ12", "PJ13";
+				function = "uart10";
+				allwinner,pinmux = <3>;
+			};
+
+			/omit-if-no-ref/
+			uart11_ph_pins: uart11-ph-pins {
+				pins = "PH12", "PH13";
+				function = "uart11";
+				allwinner,pinmux = <7>;
+			};
+
+			/omit-if-no-ref/
+			uart11_pk_pins: uart11-pk-pins {
+				pins = "PK0", "PK1";
+				function = "uart11";
+				allwinner,pinmux = <4>;
+			};
+
+			/omit-if-no-ref/
+			uart12_pe_pins: uart12-pe-pins {
+				pins = "PE6", "PE7";
+				function = "uart12";
+				allwinner,pinmux = <3>;
+			};
+
+			/omit-if-no-ref/
+			uart12_pk_pins: uart12-pk-pins {
+				pins = "PK4", "PK5";
+				function = "uart12";
+				allwinner,pinmux = <4>;
+			};
+
+			/omit-if-no-ref/
+			uart13_pg_pins: uart13-pg-pins {
+				pins = "PG0", "PG1";
+				function = "uart13";
+				allwinner,pinmux = <4>;
+			};
+
+			/omit-if-no-ref/
+			uart13_pj_pins: uart13-pj-pins {
+				pins = "PJ26", "PJ27";
+				function = "uart13";
+				allwinner,pinmux = <4>;
+			};
+
+			/omit-if-no-ref/
+			uart14_pg_pins: uart14-pg-pins {
+				pins = "PG10", "PG11";
+				function = "uart14";
+				allwinner,pinmux = <2>;
+			};
+
+			/omit-if-no-ref/
+			uart14_pj_pins: uart14-pj-pins {
+				pins = "PJ20", "PJ21";
+				function = "uart14";
+				allwinner,pinmux = <3>;
+			};
 		};
 	};
 };

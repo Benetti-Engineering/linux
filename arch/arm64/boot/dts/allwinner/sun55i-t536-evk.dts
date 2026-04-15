@@ -4,12 +4,60 @@
 /dts-v1/;
 
 #include "sun55i-t536.dtsi"
+#include <dt-bindings/gpio/gpio.h>
 
 / {
 	model = "T536";
 	compatible = "allwinner,sun55i-t536";
 
-	chosen {
-		bootargs = "earlycon=uart8250,mmio32,0x02600000 console=ttyS0,115200 init=/init";
+	aliases {
+		serial0 = &uart0;
+		serial6 = &uart6;
+		serial8 = &uart8;
 	};
+
+	chosen {
+		bootargs = "earlycon=uart8250,mmio32,0x02600000 console=ttyS0,115200 loglevel=8 clk_ignore_unused init=/init";
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		led0 {
+			label = "led0";
+			gpios = <&pio 6 10 GPIO_ACTIVE_HIGH>; /* PG10 */
+			linux,default-trigger = "heartbeat";
+			default-state = "on";
+		};
+
+		led1 {
+			label = "led1";
+			gpios = <&pio 0 5 GPIO_ACTIVE_HIGH>; /* PA5 */
+			linux,default-trigger = "none";
+		};
+
+		led2 {
+			label = "led2";
+			gpios = <&pio 0 6 GPIO_ACTIVE_HIGH>; /* PA6 */
+			linux,default-trigger = "none";
+		};
+	};
+};
+
+&uart0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart0_pb_pins>;
+	status = "okay";
+};
+
+&uart6 { /* RS232 on CON12 */
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart6_pi_pins>;
+	status = "okay";
+};
+
+&uart8 { /* RS232 on CON13 */
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart8_pb_pins>;
+	status = "okay";
 };
