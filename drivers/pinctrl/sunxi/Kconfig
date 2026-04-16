@@ -161,6 +161,11 @@ config PINCTRL_SUN55I_A523_R
 	default ARM64 && ARCH_SUNXI
 	select PINCTRL_SUNXI
 
+config PINCTRL_SUN55I_T536
+	bool "Support for the Allwinner T536 PIO"
+	default ARM64 && ARCH_SUNXI
+	select PINCTRL_SUNXI
+
 config PINCTRL_SUN60I_A733
 	bool "Support for the Allwinner A733 PIO"
 	default ARM64 && ARCH_SUNXI
