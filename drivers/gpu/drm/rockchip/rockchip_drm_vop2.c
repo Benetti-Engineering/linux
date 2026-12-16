@@ -924,6 +924,21 @@ static void vop2_enable(struct vop2 *vop2)
 	regmap_clear_bits(vop2->map, RK3568_SYS_AUTO_GATING_CTRL,
 			  RK3568_SYS_AUTO_GATING_CTRL__AUTO_GATING_EN);
 
+	if (vop2->version == VOP_VERSION_RK3562) {
+		/*
+		 * The aclk pre auto gating may gate the aclk in unexpected
+		 * cases, which breaks the post scaler.
+		 */
+		regmap_clear_bits(vop2->map, RK3568_SYS_AUTO_GATING_CTRL,
+				  RK3562_SYS_AUTO_GATING_CTRL__ACLK_PRE_AUTO_GATING_EN);
+
+		/* Share the line buffer between the four Esmart windows. */
+		regmap_update_bits(vop2->map, RK3568_LUT_PORT_SEL,
+				   RK3562_LUT_PORT_SEL__ESMART_LB_MODE,
+				   FIELD_PREP(RK3562_LUT_PORT_SEL__ESMART_LB_MODE,
+					      RK3562_ESMART_LB_MODE_2K_2K_2K_2K));
+	}
+
 	vop2_writel(vop2, RK3568_SYS0_INT_CLR,
 		    VOP2_INT_BUS_ERRPR << 16 | VOP2_INT_BUS_ERRPR);
 	vop2_writel(vop2, RK3568_SYS0_INT_EN,
@@ -2636,7 +2651,7 @@ static int vop2_create_crtcs(struct vop2 *vop2)
 		drm_crtc_attach_background_color_property(&vp->crtc);
 
 		drm_crtc_helper_add(&vp->crtc, &vop2_crtc_helper_funcs);
-		if (vop2->lut_regs) {
+		if (vop2->lut_regs && vop2_data->vp[vp->id].gamma_lut_len) {
 			const struct vop2_video_port_data *vp_data = &vop2_data->vp[vp->id];
 
 			drm_mode_crtc_set_gamma_size(&vp->crtc, vp_data->gamma_lut_len);
