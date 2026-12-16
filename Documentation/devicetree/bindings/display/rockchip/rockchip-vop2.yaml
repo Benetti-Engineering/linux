@@ -19,6 +19,7 @@ maintainers:
 properties:
   compatible:
     enum:
+      - rockchip,rk3562-vop
       - rockchip,rk3566-vop
       - rockchip,rk3568-vop
       - rockchip,rk3576-vop
@@ -57,7 +58,7 @@ properties:
 
   # See compatible-specific constraints below.
   clocks:
-    minItems: 5
+    minItems: 3
     items:
       - description: Clock for ddr buffer transfer via axi.
       - description: Clock for the ahb bus to R/W the regs.
@@ -70,7 +71,7 @@ properties:
       - {}
 
   clock-names:
-    minItems: 5
+    minItems: 3
     items:
       - const: aclk
       - const: hclk
@@ -137,15 +138,46 @@ allOf:
       properties:
         compatible:
           contains:
+            const: rockchip,rk3562-vop
+    then:
+      properties:
+        clocks:
+          maxItems: 3
+
+        clock-names:
+          maxItems: 3
+
+        interrupts:
+          maxItems: 1
+
+        interrupt-names: false
+
+        ports:
+          properties:
+            port@1: false
+            port@2: false
+            port@3: false
+
+        rockchip,grf: false
+        rockchip,vo1-grf: false
+        rockchip,vop-grf: false
+        rockchip,pmu: false
+
+  - if:
+      properties:
+        compatible:
+          contains:
             enum:
               - rockchip,rk3566-vop
               - rockchip,rk3568-vop
     then:
       properties:
         clocks:
+          minItems: 5
           maxItems: 5
 
         clock-names:
+          minItems: 5
           maxItems: 5
 
         interrupts:
