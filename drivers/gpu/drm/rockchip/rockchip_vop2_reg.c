@@ -767,6 +767,161 @@ static const struct vop2_regs_dump rk3568_regs_dump[] = {
 	},
 };
 
+static const struct vop2_video_port_data rk3562_vop_video_ports[] = {
+	{
+		.id = 0,
+		.max_output = { 2048, 4096 },
+		/* win layer_mix hdr  */
+		.pre_scan_max_dly = { 6, 8, 0, 0 },
+		.offset = 0xc00,
+	},
+};
+
+/*
+ * rk3562 vop with 4 esmart win, all of them on the only video port.
+ * Every esmart win support 4 Multi-region.
+ *
+ * The line buffer is shared between the esmart windows, here each of them
+ * gets a quarter of it, which limits their width to 2048 pixels.
+ *
+ * Scale filter mode:
+ *
+ * * Esmart:
+ * * Support prescale down:
+ * * H: gt2/avg2 or gt4/avg4
+ * * V: gt2 or gt4
+ * * After prescale down:
+ *	* nearest-neighbor/bilinear/bicubic for scale up
+ *	* nearest-neighbor/bilinear/average for scale down
+ */
+static const struct vop2_win_data rk3562_vop_win_data[] = {
+	{
+		.name = "Esmart0-win0",
+		.phys_id = ROCKCHIP_VOP2_ESMART0,
+		.base = 0x1800,
+		.possible_vp_mask = BIT(0),
+		.formats = formats_esmart,
+		.nformats = ARRAY_SIZE(formats_esmart),
+		.format_modifiers = format_modifiers,
+		.layer_sel_id = { 0, 0xf, 0xf, 0xf },
+		.supported_rotations = DRM_MODE_REFLECT_Y,
+		.type = DRM_PLANE_TYPE_PRIMARY,
+		.axi_bus_id = 0,
+		.axi_yrgb_r_id = 0x02,
+		.axi_uv_r_id = 0x03,
+		.max_upscale_factor = 8,
+		.max_downscale_factor = 8,
+	}, {
+		.name = "Esmart1-win0",
+		.phys_id = ROCKCHIP_VOP2_ESMART1,
+		.base = 0x1a00,
+		.possible_vp_mask = BIT(0),
+		.formats = formats_esmart,
+		.nformats = ARRAY_SIZE(formats_esmart),
+		.format_modifiers = format_modifiers,
+		.layer_sel_id = { 1, 0xf, 0xf, 0xf },
+		.supported_rotations = DRM_MODE_REFLECT_Y,
+		.type = DRM_PLANE_TYPE_OVERLAY,
+		.axi_bus_id = 0,
+		.axi_yrgb_r_id = 0x04,
+		.axi_uv_r_id = 0x05,
+		.max_upscale_factor = 8,
+		.max_downscale_factor = 8,
+	}, {
+		.name = "Esmart2-win0",
+		.phys_id = ROCKCHIP_VOP2_ESMART2,
+		.base = 0x1c00,
+		.possible_vp_mask = BIT(0),
+		.formats = formats_esmart,
+		.nformats = ARRAY_SIZE(formats_esmart),
+		.format_modifiers = format_modifiers,
+		.layer_sel_id = { 2, 0xf, 0xf, 0xf },
+		.supported_rotations = DRM_MODE_REFLECT_Y,
+		.type = DRM_PLANE_TYPE_OVERLAY,
+		.axi_bus_id = 0,
+		.axi_yrgb_r_id = 0x06,
+		.axi_uv_r_id = 0x07,
+		.max_upscale_factor = 8,
+		.max_downscale_factor = 8,
+	}, {
+		.name = "Esmart3-win0",
+		.phys_id = ROCKCHIP_VOP2_ESMART3,
+		.base = 0x1e00,
+		.possible_vp_mask = BIT(0),
+		.formats = formats_esmart,
+		.nformats = ARRAY_SIZE(formats_esmart),
+		.format_modifiers = format_modifiers,
+		.layer_sel_id = { 3, 0xf, 0xf, 0xf },
+		.supported_rotations = DRM_MODE_REFLECT_Y,
+		.type = DRM_PLANE_TYPE_OVERLAY,
+		.axi_bus_id = 0,
+		.axi_yrgb_r_id = 0x08,
+		.axi_uv_r_id = 0x0d,
+		.max_upscale_factor = 8,
+		.max_downscale_factor = 8,
+	}
+};
+
+static const struct vop2_regs_dump rk3562_regs_dump[] = {
+	{
+		.name = "SYS",
+		.base = RK3568_REG_CFG_DONE,
+		.size = 0x100,
+		.en_reg = 0,
+		.en_val = 0,
+		.en_mask = 0,
+	}, {
+		.name = "OVL_SYS",
+		.base = RK3576_SYS_EXTRA_ALPHA_CTRL,
+		.size = 0x50,
+		.en_reg = 0,
+		.en_val = 0,
+		.en_mask = 0,
+	}, {
+		.name = "OVL_VP0",
+		.base = RK3576_OVL_CTRL(0),
+		.size = 0x80,
+		.en_reg = 0,
+		.en_val = 0,
+		.en_mask = 0,
+	}, {
+		.name = "VP0",
+		.base = RK3568_VP0_CTRL_BASE,
+		.size = 0x100,
+		.en_reg = 0,
+		.en_val = 0,
+		.en_mask = 0,
+	}, {
+		.name = "Esmart0",
+		.base = RK3568_ESMART0_CTRL_BASE,
+		.size = 0xf0,
+		.en_reg = RK3568_SMART_REGION0_CTRL,
+		.en_val = RK3568_SMART_REGION0_CTRL__WIN0_EN,
+		.en_mask = RK3568_SMART_REGION0_CTRL__WIN0_EN,
+	}, {
+		.name = "Esmart1",
+		.base = RK3568_ESMART1_CTRL_BASE,
+		.size = 0xf0,
+		.en_reg = RK3568_SMART_REGION0_CTRL,
+		.en_val = RK3568_SMART_REGION0_CTRL__WIN0_EN,
+		.en_mask = RK3568_SMART_REGION0_CTRL__WIN0_EN,
+	}, {
+		.name = "Esmart2",
+		.base = RK3588_ESMART2_CTRL_BASE,
+		.size = 0xf0,
+		.en_reg = RK3568_SMART_REGION0_CTRL,
+		.en_val = RK3568_SMART_REGION0_CTRL__WIN0_EN,
+		.en_mask = RK3568_SMART_REGION0_CTRL__WIN0_EN,
+	}, {
+		.name = "Esmart3",
+		.base = RK3588_ESMART3_CTRL_BASE,
+		.size = 0xf0,
+		.en_reg = RK3568_SMART_REGION0_CTRL,
+		.en_val = RK3568_SMART_REGION0_CTRL__WIN0_EN,
+		.en_mask = RK3568_SMART_REGION0_CTRL__WIN0_EN,
+	},
+};
+
 static const struct vop2_video_port_data rk3576_vop_video_ports[] = {
 	{
 		.id = 0,
@@ -1461,6 +1616,36 @@ static unsigned long rk3568_set_intf_mux(struct vop2_video_port *vp, int id, u32
 	vop2_writel(vop2, RK3568_DSP_IF_POL, dip);
 
 	return crtc->state->adjusted_mode.crtc_clock  * 1000LL;
+}
+
+static unsigned long rk3562_set_intf_mux(struct vop2_video_port *vp, int id, u32 polflags)
+{
+	struct vop2 *vop2 = vp->vop2;
+	struct drm_crtc *crtc = &vp->crtc;
+	u32 die, dip;
+
+	die = vop2_readl(vop2, RK3568_DSP_IF_EN);
+	dip = vop2_readl(vop2, RK3568_DSP_IF_POL);
+
+	switch (id) {
+	case ROCKCHIP_VOP2_EP_MIPI0:
+		die &= ~RK3568_SYS_DSP_INFACE_EN_MIPI0_MUX;
+		die |= RK3568_SYS_DSP_INFACE_EN_MIPI0 |
+			   FIELD_PREP(RK3568_SYS_DSP_INFACE_EN_MIPI0_MUX, vp->id);
+		dip &= ~RK3562_DSP_IF_POL__MIPI_PIN_POL;
+		dip |= FIELD_PREP(RK3562_DSP_IF_POL__MIPI_PIN_POL, polflags);
+		break;
+	default:
+		drm_err(vop2->drm, "Invalid interface id %d on vp%d\n", id, vp->id);
+		return 0;
+	}
+
+	dip |= RK3568_DSP_IF_POL__CFG_DONE_IMD;
+
+	vop2_writel(vop2, RK3568_DSP_IF_EN, die);
+	vop2_writel(vop2, RK3568_DSP_IF_POL, dip);
+
+	return crtc->state->adjusted_mode.crtc_clock * 1000LL;
 }
 
 static unsigned long rk3576_set_intf_mux(struct vop2_video_port *vp, int id, u32 polflags)
@@ -2446,6 +2631,54 @@ static void rk3576_vop2_setup_overlay(struct vop2_video_port *vp)
 	rk3576_vop2_setup_dly_for_windows(vp);
 }
 
+static int rk3562_vop2_esmart_id(struct vop2_win *win)
+{
+	switch (win->data->phys_id) {
+	case ROCKCHIP_VOP2_ESMART0:
+		return 0;
+	case ROCKCHIP_VOP2_ESMART1:
+		return 1;
+	case ROCKCHIP_VOP2_ESMART2:
+		return 2;
+	case ROCKCHIP_VOP2_ESMART3:
+	default:
+		return 3;
+	}
+}
+
+static void rk3562_vop2_setup_overlay(struct vop2_video_port *vp)
+{
+	struct vop2 *vop2 = vp->vop2;
+	struct drm_crtc *crtc = &vp->crtc;
+	struct drm_plane *plane;
+
+	vp->win_mask = 0;
+
+	drm_atomic_crtc_for_each_plane(plane, crtc) {
+		struct vop2_win *win = to_vop2_win(plane);
+		int id = rk3562_vop2_esmart_id(win);
+
+		win->delay = win->data->dly[VOP2_DLY_MODE_DEFAULT];
+		vp->win_mask |= BIT(win->data->phys_id);
+
+		/* Each Esmart window needs its own scale engine. */
+		regmap_update_bits(vop2->map, win->offset + RK3568_SMART_CTRL0,
+				   RK3562_SMART_CTRL0__SCALE_ENGINE_NUM,
+				   FIELD_PREP(RK3562_SMART_CTRL0__SCALE_ENGINE_NUM, id));
+		regmap_update_bits(vop2->map, RK3562_OVL_SYS_PORT_SEL,
+				   RK3562_OVL_SYS_PORT_SEL__ESMART(id),
+				   vp->id << (16 + id * 4));
+		regmap_update_bits(vop2->map, RK3562_OVL_SYS_ESMART_CTRL(id),
+				   RK3562_OVL_SYS_ESMART_CTRL__DLY_NUM, 0);
+	}
+
+	if (!vp->win_mask)
+		return;
+
+	rk3576_vop2_setup_layer_mixer(vp);
+	vop2_setup_alpha(vp);
+}
+
 static void rk3568_vop2_setup_bg_dly(struct vop2_video_port *vp)
 {
 	struct drm_crtc *crtc = &vp->crtc;
@@ -2489,6 +2722,12 @@ static const struct vop2_ops rk3568_vop_ops = {
 	.setup_overlay = rk3568_vop2_setup_overlay,
 };
 
+static const struct vop2_ops rk3562_vop_ops = {
+	.setup_intf_mux = rk3562_set_intf_mux,
+	.setup_bg_dly = rk3576_vop2_setup_bg_dly,
+	.setup_overlay = rk3562_vop2_setup_overlay,
+};
+
 static const struct vop2_ops rk3576_vop_ops = {
 	.setup_intf_mux = rk3576_set_intf_mux,
 	.setup_bg_dly = rk3576_vop2_setup_bg_dly,
@@ -2499,6 +2738,22 @@ static const struct vop2_ops rk3588_vop_ops = {
 	.setup_intf_mux = rk3588_set_intf_mux,
 	.setup_bg_dly = rk3568_vop2_setup_bg_dly,
 	.setup_overlay = rk3568_vop2_setup_overlay,
+};
+
+static const struct vop2_data rk3562_vop = {
+	.version = VOP_VERSION_RK3562,
+	.nr_vps = 1,
+	.max_input = { 2048, 4096 },
+	.max_output = { 2048, 4096 },
+	.vp = rk3562_vop_video_ports,
+	.win = rk3562_vop_win_data,
+	.win_size = ARRAY_SIZE(rk3562_vop_win_data),
+	.smart_reg = rk3576_vop_smart_regs,
+	.nr_smart_regs = ARRAY_SIZE(rk3576_vop_smart_regs),
+	.regs_dump = rk3562_regs_dump,
+	.regs_dump_size = ARRAY_SIZE(rk3562_regs_dump),
+	.ops = &rk3562_vop_ops,
+	.soc_id = 3562,
 };
 
 static const struct vop2_data rk3566_vop = {
@@ -2580,6 +2835,9 @@ static const struct vop2_data rk3588_vop = {
 
 static const struct of_device_id vop2_dt_match[] = {
 	{
+		.compatible = "rockchip,rk3562-vop",
+		.data = &rk3562_vop,
+	}, {
 		.compatible = "rockchip,rk3566-vop",
 		.data = &rk3566_vop,
 	}, {
