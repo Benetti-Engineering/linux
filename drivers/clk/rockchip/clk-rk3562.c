@@ -1009,8 +1009,6 @@ static struct rockchip_clk_branch rk3562_clk_branches[] __initdata = {
 	COMPOSITE_NOMUX(HCLK_VO_PRE, "hclk_vo_pre", "aclk_vo_pre", 0,
 			RK3562_CLKSEL_CON(29), 0, 5, DFLAGS,
 			RK3562_CLKGATE_CON(13), 1, GFLAGS),
-	GATE(ACLK_VOP, "aclk_vop", "aclk_vo_pre", 0,
-			RK3562_CLKGATE_CON(13), 6, GFLAGS),
 	GATE(HCLK_VOP, "hclk_vop", "hclk_vo_pre", 0,
 			RK3562_CLKGATE_CON(13), 7, GFLAGS),
 	COMPOSITE(DCLK_VOP, "dclk_vop", gpll_dmyhpll_vpll_apll_p, CLK_SET_RATE_NO_REPARENT,
@@ -1021,14 +1019,28 @@ static struct rockchip_clk_branch rk3562_clk_branches[] __initdata = {
 			RK3562_CLKGATE_CON(13), 9, GFLAGS),
 };
 
+/*
+ * The VO bus is fed through the VIO top bus, so aclk_top_vio must be
+ * running whenever a VO bus clock is in use.
+ */
+static struct rockchip_clk_branch rk3562_late_clk_branches[] = {
+	GATE_LINK(ACLK_VOP, "aclk_vop", "aclk_vo_pre", ACLK_TOP_VIO, 0,
+			RK3562_CLKGATE_CON(13), 6, GFLAGS),
+};
+
+static struct rockchip_clk_provider *rk3562_early_ctx;
+
 static void __init rk3562_clk_init(struct device_node *np)
 {
 	struct rockchip_clk_provider *ctx;
-	unsigned long clk_nr_clks;
+	unsigned long clk_nr_clks, max_clk_id1, max_clk_id2;
 	void __iomem *reg_base;
 
-	clk_nr_clks = rockchip_clk_find_max_clk_id(rk3562_clk_branches,
-					ARRAY_SIZE(rk3562_clk_branches)) + 1;
+	max_clk_id1 = rockchip_clk_find_max_clk_id(rk3562_clk_branches,
+					ARRAY_SIZE(rk3562_clk_branches));
+	max_clk_id2 = rockchip_clk_find_max_clk_id(rk3562_late_clk_branches,
+					ARRAY_SIZE(rk3562_late_clk_branches));
+	clk_nr_clks = max(max_clk_id1, max_clk_id2) + 1;
 
 	reg_base = of_iomap(np, 0);
 	if (!reg_base) {
@@ -1036,12 +1048,13 @@ static void __init rk3562_clk_init(struct device_node *np)
 		return;
 	}
 
-	ctx = rockchip_clk_init(np, reg_base, clk_nr_clks);
+	ctx = rockchip_clk_init_early(np, reg_base, clk_nr_clks);
 	if (IS_ERR(ctx)) {
 		pr_err("%s: rockchip clk init failed\n", __func__);
 		iounmap(reg_base);
 		return;
 	}
+	rk3562_early_ctx = ctx;
 
 	rockchip_clk_register_plls(ctx, rk3562_pll_clks,
 				   ARRAY_SIZE(rk3562_pll_clks),
@@ -1057,38 +1070,38 @@ static void __init rk3562_clk_init(struct device_node *np)
 	rockchip_clk_of_add_provider(np, ctx);
 }
 
-CLK_OF_DECLARE(rk3562_cru, "rockchip,rk3562-cru", rk3562_clk_init);
+CLK_OF_DECLARE_DRIVER(rk3562_cru, "rockchip,rk3562-cru", rk3562_clk_init);
 
-struct clk_rk3562_inits {
-	void (*inits)(struct device_node *np);
-};
+static int clk_rk3562_probe(struct platform_device *pdev)
+{
+	struct rockchip_clk_provider *ctx = rk3562_early_ctx;
+	struct device *dev = &pdev->dev;
+	struct device_node *np = dev->of_node;
 
-static const struct clk_rk3562_inits clk_rk3562_cru_init = {
-	.inits = rk3562_clk_init,
-};
+	if (!ctx)
+		return -ENODEV;
+
+	rockchip_clk_register_late_branches(dev, ctx, rk3562_late_clk_branches,
+					    ARRAY_SIZE(rk3562_late_clk_branches));
+
+	rockchip_clk_finalize(ctx);
+
+	/*
+	 * Re-add clock provider, so that the newly added clocks are also
+	 * re-parented and get their defaults configured.
+	 */
+	of_clk_del_provider(np);
+	rockchip_clk_of_add_provider(np, ctx);
+
+	return 0;
+}
 
 static const struct of_device_id clk_rk3562_match_table[] = {
 	{
 		.compatible = "rockchip,rk3562-cru",
-		.data = &clk_rk3562_cru_init,
 	},
 	{ }
 };
-
-static int clk_rk3562_probe(struct platform_device *pdev)
-{
-	const struct clk_rk3562_inits *init_data;
-	struct device *dev = &pdev->dev;
-
-	init_data = device_get_match_data(dev);
-	if (!init_data)
-		return -EINVAL;
-
-	if (init_data->inits)
-		init_data->inits(dev->of_node);
-
-	return 0;
-}
 
 static struct platform_driver clk_rk3562_driver = {
 	.probe		= clk_rk3562_probe,
@@ -1098,4 +1111,9 @@ static struct platform_driver clk_rk3562_driver = {
 		.suppress_bind_attrs = true,
 	},
 };
-builtin_platform_driver_probe(clk_rk3562_driver, clk_rk3562_probe);
+
+static int __init rockchip_clk_rk3562_drv_register(void)
+{
+	return platform_driver_register(&clk_rk3562_driver);
+}
+core_initcall(rockchip_clk_rk3562_drv_register);
