@@ -1489,6 +1489,8 @@ patternProperties:
     description: Ronbo Electronics
   "^ronetix,.*":
     description: Ronetix GmbH
+  "^rongpin,.*":
+    description: Shenzhen Rongpin Electronic Technology Co., Ltd.
   "^roofull,.*":
     description: Shenzhen Roofull Technology Co, Ltd
   "^roseapplepi,.*":
