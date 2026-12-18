@@ -675,6 +675,9 @@
 
 				power-domain@RK3562_PD_GPU {
 					reg = <RK3562_PD_GPU>;
+					clocks = <&cru CLK_GPU>,
+						 <&cru CLK_GPU_BRG>,
+						 <&cru ACLK_GPU_PRE>;
 					pm_qos = <&qos_gpu>;
 					#power-domain-cells = <0>;
 				};
