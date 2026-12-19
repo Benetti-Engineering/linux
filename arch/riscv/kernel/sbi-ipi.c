@@ -24,7 +24,9 @@ static void sbi_ipi_handle(struct irq_desc *desc)
 
 	chained_irq_enter(chip, desc);
 
-	csr_clear(CSR_IP, IE_SIE);
+	/* In CLIC mode the interrupt controller acks the interrupt */
+	if (!IS_ENABLED(CONFIG_RISCV_CLIC))
+		csr_clear(CSR_IP, IE_SIE);
 	ipi_mux_process();
 
 	chained_irq_exit(chip, desc);

@@ -103,7 +103,7 @@ relocate_enable_mmu:
 	or a0, a0, a1
 	sfence.vma
 	csrw CSR_SATP, a0
-.align 2
+.align RISCV_TVEC_ALIGN
 1:
 	/* Set trap vector to spin forever to help debug */
 	la a0, .Lsecondary_park
@@ -126,9 +126,11 @@ relocate_enable_mmu:
 #ifdef CONFIG_SMP
 	.global secondary_start_sbi
 secondary_start_sbi:
-	/* Mask all interrupts */
+	/* Mask all interrupts, the firmware does so in CLIC mode */
+#ifndef CONFIG_RISCV_CLIC
 	csrw CSR_IE, zero
 	csrw CSR_IP, zero
+#endif
 
 #ifndef CONFIG_RISCV_M_MODE
 	/* Enable time CSR */
@@ -183,7 +185,7 @@ secondary_start_sbi:
 	call smp_callin
 #endif /* CONFIG_SMP */
 
-.align 2
+.align RISCV_TVEC_ALIGN
 .Lsecondary_park:
 	/*
 	 * Park this hart if we:
@@ -210,9 +212,11 @@ secondary_start_sbi:
 SYM_CODE_END(_start)
 
 SYM_CODE_START(_start_kernel)
-	/* Mask all interrupts */
+	/* Mask all interrupts, the firmware does so in CLIC mode */
+#ifndef CONFIG_RISCV_CLIC
 	csrw CSR_IE, zero
 	csrw CSR_IP, zero
+#endif
 
 #ifdef CONFIG_RISCV_M_MODE
 	/* flush the instruction cache */

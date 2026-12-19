@@ -20,6 +20,50 @@
 
 	.section .irqentry.text, "ax"
 
+/*
+ * In CLIC mode xcause also holds the previous privilege mode, interrupt
+ * enable and interrupt level. Reduce it to the interrupt flag and the cause
+ * number everyone expects.
+ */
+.macro clic_cause cause, tmp
+#ifdef CONFIG_RISCV_CLIC
+	slli \tmp, \cause, __riscv_xlen - CAUSE_CLIC_EXCCODE_BITS
+	srli \tmp, \tmp, __riscv_xlen - CAUSE_CLIC_EXCCODE_BITS
+	srli \cause, \cause, __riscv_xlen - 1
+	slli \cause, \cause, __riscv_xlen - 1
+	or \cause, \cause, \tmp
+#endif
+.endm
+
+/*
+ * A CLIC interrupt is taken at its interrupt level, which keeps masking
+ * the interrupts of the same and of the lower levels once interrupts are
+ * enabled again, be it for softirqs or after switching to another task from
+ * the interrupt. The kernel does not use the levels and masks interrupts
+ * with the status register only, so go back to level 0 right away. The
+ * level cannot be written: return to the next instruction with an SRET
+ * which takes the level from the cause register. The interrupt flag is set
+ * for implementations which only do so when returning from an interrupt.
+ *
+ * The previous privilege mode and interrupt enable bits of the status
+ * register are mirrored in the cause register, write the former last.
+ * Everything changed here has been saved to pt_regs already.
+ */
+.macro clic_reset_level tmp
+#ifdef CONFIG_RISCV_CLIC
+	la \tmp, .Lclic_level_reset\@
+	csrw CSR_EPC, \tmp
+	li \tmp, CAUSE_IRQ_FLAG
+	csrw CSR_CAUSE, \tmp
+	li \tmp, SR_PIE
+	csrc CSR_STATUS, \tmp
+	li \tmp, SR_PP
+	csrs CSR_STATUS, \tmp
+	sret
+.Lclic_level_reset\@:
+#endif
+.endm
+
 .macro new_valid_map_cpus_check
 	REG_S 	a0, TASK_TI_A0(tp)
 	csrr 	a0, CSR_CAUSE
@@ -27,6 +71,7 @@
 	blt  	a0, zero, .Lnew_valid_map_cpus_restore_context_a0
 
 	REG_S 	a1, TASK_TI_A1(tp)
+	clic_cause a0, a1
 	/* Only check new_valid_map_cpus if we are in page/protection fault */
 	li   	a1, EXC_LOAD_PAGE_FAULT
 	beq  	a0, a1, .Lnew_valid_map_cpus_kernel_address
@@ -125,6 +170,7 @@
 		CONFIG_RISCV_USER_CFI)
 .endm
 
+	.align RISCV_TVEC_ALIGN
 SYM_CODE_START(handle_exception)
 	/*
 	 * If coming from userspace, preserve the user thread pointer and load
@@ -190,6 +236,7 @@ SYM_CODE_START(handle_exception)
 	csrr s2, CSR_EPC
 	csrr s3, CSR_TVAL
 	csrr s4, CSR_CAUSE
+	clic_cause s4, s5
 	csrr s5, CSR_SCRATCH
 	REG_S s0, PT_SP(sp)
 	REG_S s1, PT_STATUS(sp)
@@ -223,6 +270,7 @@ SYM_CODE_START(handle_exception)
 	bge s4, zero, 1f
 
 	/* Handle interrupts */
+	clic_reset_level t0
 	call do_irq
 	j ret_from_exception
 1:
@@ -347,6 +395,7 @@ SYM_CODE_START_LOCAL(handle_kernel_stack_overflow)
 	csrr s2, CSR_EPC
 	csrr s3, CSR_TVAL
 	csrr s4, CSR_CAUSE
+	clic_cause s4, s5
 	csrr s5, CSR_SCRATCH
 	REG_S s0, PT_SP(sp)
 	REG_S s1, PT_STATUS(sp)
