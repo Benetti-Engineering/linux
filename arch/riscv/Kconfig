@@ -398,6 +398,7 @@ config NONPORTABLE
 config RISCV_CLIC
 	bool "CLIC interrupt mode support"
 	depends on NONPORTABLE && !RISCV_M_MODE && !KEXEC_CORE
+	select GENERIC_IRQ_EFFECTIVE_AFF_MASK if SMP
 	help
 	  Build a kernel for harts which take their interrupts in the CLIC
 	  mode of the RISC-V Core-Local Interrupt Controller rather than in

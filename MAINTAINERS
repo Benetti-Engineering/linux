@@ -24180,6 +24180,7 @@ M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
 L:	linux-riscv@lists.infradead.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/interrupt-controller/riscv,clic.yaml
+F:	drivers/irqchip/irq-riscv-clic.c
 
 RISC-V IOMMU
 M:	Tomasz Jeznach <tomasz.jeznach@linux.dev>
