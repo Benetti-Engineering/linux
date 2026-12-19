@@ -81,11 +81,15 @@ struct hantro_vc8000e_rec_buf {
 struct hantro_h264_enc_hw_ctx {
 	struct v4l2_h264_enc enc;
 	struct hantro_aux_buf nal_tbl;
+	struct hantro_aux_buf cabac_tbl;
 
 	union {
 		struct hantro_vc8000e_regs vc8000e_regs;
 	};
 };
+
+/* Number of CABAC contexts of the frame coded 4:2:0 profiles. */
+#define HANTRO_H264_CABAC_CTX_COUNT	460
 
 /* Max. number of entries in the DPB (HW limitation). */
 #define HANTRO_H264_DPB_SIZE		16
@@ -467,6 +471,13 @@ int rockchip_vpu2_h264_dec_run(struct hantro_ctx *ctx);
 int hantro_g1_h264_dec_run(struct hantro_ctx *ctx);
 int hantro_h264_dec_init(struct hantro_ctx *ctx);
 void hantro_h264_dec_exit(struct hantro_ctx *ctx);
+void hantro_h264_cabac_init_get(unsigned int set, unsigned int index,
+				s8 *m, s8 *n);
+
+int rockchip_vpu2_h264_enc_init(struct hantro_ctx *ctx);
+void rockchip_vpu2_h264_enc_exit(struct hantro_ctx *ctx);
+int rockchip_vpu2_h264_enc_run(struct hantro_ctx *ctx);
+void rockchip_vpu2_h264_enc_done(struct hantro_ctx *ctx);
 
 irqreturn_t hantro_vc8000e_irq(int irq, void *dev_id);
 int hantro_vc8000e_h264_enc_init(struct hantro_ctx *ctx);

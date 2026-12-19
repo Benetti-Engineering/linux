@@ -18,7 +18,7 @@
 #include "hantro_hw.h"
 
 /* Size with u32 units. */
-#define CABAC_INIT_BUFFER_SIZE		(460 * 2)
+#define CABAC_INIT_BUFFER_SIZE		(HANTRO_H264_CABAC_CTX_COUNT * 2)
 #define POC_BUFFER_SIZE			34
 #define SCALING_LIST_SIZE		(6 * 16 + 2 * 64)
 
@@ -197,6 +197,23 @@ static const u32 h264_cabac_table[] = {
 	0xef4bf248, 0xf043f835, 0xf23bf734, 0xf54409fe, 0x1ef61ffc, 0x21ff2107,
 	0x1f0c2517, 0x1f261440
 };
+
+/*
+ * Get the m and n values of a CABAC context (tables 9-12 to 9-33 of the H.264
+ * specification). Set 0 is for I slices, sets 1 to 3 are for the P slices with
+ * cabac_init_idc 0 to 2.
+ */
+void hantro_h264_cabac_init_get(unsigned int set, unsigned int index,
+				s8 *m, s8 *n)
+{
+	u32 pair;
+
+	index += set * HANTRO_H264_CABAC_CTX_COUNT;
+	pair = h264_cabac_table[index / 2] >> (index % 2 ? 0 : 16);
+
+	*m = pair >> 8;
+	*n = pair;
+}
 
 static void
 assemble_scaling_list(struct hantro_ctx *ctx)
