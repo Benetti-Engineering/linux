@@ -22,6 +22,7 @@
 #include <asm/hwcap.h>
 
 static struct irq_domain *intc_domain;
+static struct irq_domain *intc_cascade_domain __ro_after_init;
 static unsigned int riscv_intc_nr_irqs __ro_after_init = BITS_PER_LONG;
 static unsigned int riscv_intc_custom_base __ro_after_init = BITS_PER_LONG;
 static unsigned int riscv_intc_custom_nr_irqs __ro_after_init;
@@ -29,8 +30,12 @@ static unsigned int riscv_intc_custom_nr_irqs __ro_after_init;
 static void riscv_intc_irq(struct pt_regs *regs)
 {
 	unsigned long cause = regs->cause & ~CAUSE_IRQ_FLAG;
+	struct irq_domain *domain = intc_domain;
 
-	if (generic_handle_domain_irq(intc_domain, cause))
+	if (IS_ENABLED(CONFIG_RISCV_CLIC) && intc_cascade_domain)
+		domain = intc_cascade_domain;
+
+	if (generic_handle_domain_irq(domain, cause))
 		pr_warn_ratelimited("Failed to handle interrupt (cause: %ld)\n", cause);
 }
 
@@ -172,8 +177,39 @@ static const struct irq_domain_ops riscv_intc_domain_ops = {
 
 static struct fwnode_handle *riscv_intc_hwnode(void)
 {
+	if (IS_ENABLED(CONFIG_RISCV_CLIC) && intc_cascade_domain)
+		return intc_cascade_domain->fwnode;
+
 	return intc_domain->fwnode;
 }
+
+#ifdef CONFIG_RISCV_CLIC
+/**
+ * riscv_intc_set_cascade_domain() - hand all the interrupt causes to a domain
+ * @domain: domain of the hart-level interrupt controller
+ *
+ * A hart in CLIC mode has no sie and sip CSRs. The enable and pending bits of
+ * all its interrupts are in the CLIC, and every CLIC interrupt, the hart-local
+ * ones included, is reported with a cause of its own. Let the interrupt
+ * controller which stands in for the CSRs handle all the interrupt causes in
+ * its own domain: the INTC keeps demultiplexing the causes and becomes the
+ * place where the users of the hart-local interrupts find that domain.
+ *
+ * Return: 0 on success or a negative error code
+ */
+int __init riscv_intc_set_cascade_domain(struct irq_domain *domain)
+{
+	if (!intc_domain)
+		return -ENODEV;
+	if (intc_cascade_domain)
+		return -EBUSY;
+
+	intc_cascade_domain = domain;
+	pr_info("interrupt causes cascaded to %pfw\n", domain->fwnode);
+
+	return 0;
+}
+#endif
 
 static int __init riscv_intc_init_common(struct fwnode_handle *fn, struct irq_chip *chip)
 {
