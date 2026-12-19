@@ -1131,10 +1131,10 @@ static int ref_complete_slot_find(struct v4l2_h264_enc *enc,
 	struct v4l2_ctrl_h264_sps *sps = &state->sps;
 	struct v4l2_ctrl_h264_encode_params *encode = &state->encode;
 	struct v4l2_h264_enc_ref *ref = &enc->ref;
-	unsigned int max_frame_num = BIT(sps->log2_max_frame_num_minus4 + 4);
-	unsigned int frame_num_wrap_smallest = encode->frame_num;
-	unsigned int frame_num_wrap_smallest_index;
-	unsigned int frame_num_wrap;
+	int max_frame_num = BIT(sps->log2_max_frame_num_minus4 + 4);
+	unsigned int frame_num_wrap_smallest_index = 0;
+	int frame_num_wrap_smallest = INT_MAX;
+	int frame_num_wrap;
 	struct v4l2_h264_enc_rec_buffer *buffer;
 	struct v4l2_h264_dpb_entry *dpb_entry;
 	unsigned int i;
