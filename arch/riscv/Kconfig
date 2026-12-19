@@ -395,6 +395,24 @@ config NONPORTABLE
 
 	  If unsure, say N.
 
+config RISCV_CLIC
+	bool "CLIC interrupt mode support"
+	depends on NONPORTABLE && !RISCV_M_MODE && !KEXEC_CORE
+	help
+	  Build a kernel for harts which take their interrupts in the CLIC
+	  mode of the RISC-V Core-Local Interrupt Controller rather than in
+	  the CLINT mode. The firmware selects the mode for all the privilege
+	  modes of a hart. In CLIC mode the trap vector is aligned to 64
+	  bytes, scause holds the state of the interrupted context next to
+	  the cause number, an interrupt is taken at an interrupt level
+	  which only SRET lowers again, and the sie and sip CSRs are replaced
+	  by the per-interrupt enable and pending bits of the CLIC.
+
+	  The resulting kernel does not get any interrupt on harts which are
+	  in CLINT mode.
+
+	  If unsure, say N.
+
 choice
 	prompt "Base ISA"
 	default ARCH_RV64I

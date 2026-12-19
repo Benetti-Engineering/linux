@@ -91,6 +91,26 @@
 /* Exception cause high bit - is an interrupt if set */
 #define CAUSE_IRQ_FLAG		(_AC(1, UL) << (__riscv_xlen - 1))
 
+/*
+ * In CLIC mode the low bits of xtvec select the mode and submode, and xcause
+ * also holds the state of the interrupted context: the previous privilege
+ * mode and interrupt enable, which mirror the xstatus bits, and the previous
+ * interrupt level.
+ */
+#define TVEC_MODE_CLIC		_AC(0x3, UL)
+#define CAUSE_CLIC_EXCCODE_BITS	12
+#define CAUSE_CLIC_EXCCODE	_AC(0x00000fff, UL)
+#define CAUSE_CLIC_PIL		_AC(0x00ff0000, UL)
+#define CAUSE_CLIC_PIE		_AC(0x08000000, UL)
+#define CAUSE_CLIC_PP		_AC(0x30000000, UL)
+
+/* Alignment, as a power of two, of the addresses written to xtvec */
+#ifdef CONFIG_RISCV_CLIC
+#define RISCV_TVEC_ALIGN	6
+#else
+#define RISCV_TVEC_ALIGN	2
+#endif
+
 /* Interrupt causes (minus the high bit) */
 #define IRQ_S_SOFT		1
 #define IRQ_VS_SOFT		2
@@ -354,6 +374,7 @@
 #define CSR_SIE			0x104
 #define CSR_STVEC		0x105
 #define CSR_SCOUNTEREN		0x106
+#define CSR_STVT		0x107
 #define CSR_SENVCFG		0x10a
 #define CSR_SSTATEEN0		0x10c
 #define CSR_SCOUNTINHIBIT	0x120
@@ -362,6 +383,11 @@
 #define CSR_SCAUSE		0x142
 #define CSR_STVAL		0x143
 #define CSR_SIP			0x144
+#define CSR_SNXTI		0x145
+#define CSR_SINTTHRESH		0x147
+#define CSR_SSCRATCHCSW		0x148
+#define CSR_SSCRATCHCSWL	0x149
+#define CSR_SINTSTATUS		0xdb1
 #define CSR_SATP		0x180
 #define CSR_SRMCFG		0x181
 
@@ -467,6 +493,7 @@
 #define CSR_MIDELEG		0x303
 #define CSR_MIE			0x304
 #define CSR_MTVEC		0x305
+#define CSR_MTVT		0x307
 #define CSR_MENVCFG		0x30a
 #define CSR_MENVCFGH		0x31a
 #define CSR_MSCRATCH		0x340
@@ -474,6 +501,11 @@
 #define CSR_MCAUSE		0x342
 #define CSR_MTVAL		0x343
 #define CSR_MIP			0x344
+#define CSR_MNXTI		0x345
+#define CSR_MINTTHRESH		0x347
+#define CSR_MSCRATCHCSW		0x348
+#define CSR_MSCRATCHCSWL	0x349
+#define CSR_MINTSTATUS		0xfb1
 #define CSR_PMPCFG0		0x3a0
 #define CSR_PMPADDR0		0x3b0
 #define CSR_MSECCFG		0x747
@@ -550,6 +582,7 @@
 # define CSR_CAUSE	CSR_MCAUSE
 # define CSR_TVAL	CSR_MTVAL
 # define CSR_IP		CSR_MIP
+# define CSR_INTTHRESH	CSR_MINTTHRESH
 
 # define CSR_IEH		CSR_MIEH
 # define CSR_ISELECT	CSR_MISELECT
@@ -580,6 +613,7 @@
 # define CSR_CAUSE	CSR_SCAUSE
 # define CSR_TVAL	CSR_STVAL
 # define CSR_IP		CSR_SIP
+# define CSR_INTTHRESH	CSR_SINTTHRESH
 
 # define CSR_IEH		CSR_SIEH
 # define CSR_ISELECT	CSR_SISELECT
