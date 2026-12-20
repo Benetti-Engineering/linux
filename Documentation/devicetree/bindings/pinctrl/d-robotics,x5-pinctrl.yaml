@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/pinctrl/d-robotics,x5-pinctrl.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: D-Robotics X5 Pin Controllers
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The X5 SoC has separate pin controllers for the always-on and DSP, the high
+  speed and the low speed pads. Their register blocks also hold a few registers
+  which are used by other devices.
+
+properties:
+  compatible:
+    items:
+      - enum:
+          - d-robotics,x5-aon-pinctrl
+          - d-robotics,x5-hsio-pinctrl
+          - d-robotics,x5-lsio-pinctrl
+      - const: syscon
+
+  reg:
+    maxItems: 1
+
+  d-robotics,aon-pinctrl:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      Phandle to the always-on pin controller, which has the register to select
+      the IO voltage of the high speed pads.
+
+patternProperties:
+  '-cfg$':
+    type: object
+    additionalProperties: false
+
+    description:
+      A pinctrl state, with one subnode for each group of pins which share the
+      same configuration.
+
+    patternProperties:
+      '-pins$':
+        type: object
+        additionalProperties: false
+
+        allOf:
+          - $ref: pincfg-node.yaml#
+          - $ref: pinmux-node.yaml#
+
+        properties:
+          pinmux:
+            description:
+              List of pins and their functions. Bits 31 to 16 are the number of
+              the pin in the controller and bits 15 to 0 are the function, from
+              0 to 3.
+
+          bias-disable: true
+          bias-pull-down: true
+          bias-pull-up: true
+          input-schmitt-disable: true
+          input-schmitt-enable: true
+
+          drive-strength:
+            description:
+              Typical current in mA when the output is high.
+            anyOf:
+              - description: Always-on pads
+                enum: [2, 5, 7, 10, 14, 16, 18, 20, 26, 27, 29, 30, 32, 33, 34, 35]
+              - description: 1.8V pads
+                enum: [1, 3, 4, 6, 7, 9, 10, 11, 13, 14, 16, 17, 18, 20, 21]
+              - description: Dual voltage pads
+                enum: [6, 10, 13, 16, 19, 22, 25, 28, 32, 35, 38, 41, 44, 47, 51, 54]
+
+          power-source:
+            description:
+              IO voltage in mV. It is common to all the pads of a bank. With 0
+              the voltage of the SD and SDIO pads is selected by the 1.8V
+              signaling enable bit of the SD host controllers.
+            enum: [0, 1800, 3300]
+
+        required:
+          - pinmux
+
+required:
+  - compatible
+  - reg
+
+allOf:
+  - $ref: pinctrl.yaml#
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: d-robotics,x5-hsio-pinctrl
+    then:
+      required:
+        - d-robotics,aon-pinctrl
+    else:
+      properties:
+        d-robotics,aon-pinctrl: false
+
+additionalProperties: false
+
+examples:
+  - |
+    pinctrl@34180000 {
+        compatible = "d-robotics,x5-lsio-pinctrl", "syscon";
+        reg = <0x34180000 0x200>;
+
+        uart1-cfg {
+            uart1-pins {
+                pinmux = <((4 << 16) | 0)>, <((5 << 16) | 0)>;
+                bias-pull-up;
+                drive-strength = <13>;
+                power-source = <3300>;
+            };
+        };
+    };
+
+...
