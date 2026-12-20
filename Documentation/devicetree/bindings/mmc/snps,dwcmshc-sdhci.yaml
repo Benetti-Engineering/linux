@@ -25,6 +25,7 @@ properties:
       - enum:
           - canaan,k230-emmc
           - canaan,k230-sdio
+          - d-robotics,x5-dwcmshc
           - hpe,gsc-dwcmshc
           - rockchip,rk3568-dwcmshc
           - rockchip,rk3588-dwcmshc
@@ -53,7 +54,7 @@ properties:
     maxItems: 1
 
   resets:
-    minItems: 4
+    minItems: 1
     maxItems: 5
 
   reset-names:
@@ -190,6 +191,21 @@ allOf:
       properties:
         compatible:
           contains:
+            const: d-robotics,x5-dwcmshc
+    then:
+      properties:
+        clocks:
+          minItems: 5
+        clock-names:
+          minItems: 5
+        resets:
+          maxItems: 1
+        reset-names: false
+
+  - if:
+      properties:
+        compatible:
+          contains:
             const: eswin,eic7700-dwcmshc
     then:
       properties:
@@ -205,7 +221,16 @@ allOf:
       required:
         - eswin,hsp-sp-csr
         - eswin,drive-impedance-ohms
-    else:
+
+  - if:
+      not:
+        properties:
+          compatible:
+            contains:
+              enum:
+                - d-robotics,x5-dwcmshc
+                - eswin,eic7700-dwcmshc
+    then:
       properties:
         resets:
           minItems: 5
