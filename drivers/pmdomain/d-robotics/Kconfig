@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config X5_PM_DOMAINS
+	bool "D-Robotics X5 power domains"
+	depends on ARCH_D_ROBOTICS || COMPILE_TEST
+	depends on HAS_IOMEM && OF && PM
+	select MFD_SYSCON
+	select PM_GENERIC_DOMAINS
+	default ARCH_D_ROBOTICS
+	help
+	  Support for the power controller of the D-Robotics X5 SoC. It
+	  switches the power domain of the GPU.
