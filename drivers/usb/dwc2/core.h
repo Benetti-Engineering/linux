@@ -406,6 +406,9 @@ enum dwc2_ep0_state {
  *			detection.
  *			0 - Deactivate the overcurrent detection
  *			1 - Activate the overcurrent detection (default)
+ * @phy_needs_mode:	The PHY has to be told the mode set by dr_mode.
+ *			0 - Do not set the PHY mode (default)
+ *			1 - Set the PHY mode
  * @g_dma:              Enables gadget dma usage (default: autodetect).
  * @g_dma_desc:         Enables gadget descriptor DMA (default: autodetect).
  * @g_rx_fifo_size:	The periodic rx fifo size for the device, in
@@ -476,6 +479,7 @@ struct dwc2_core_params {
 	bool activate_stm_fs_transceiver;
 	bool activate_stm_id_vb_detection;
 	bool activate_ingenic_overcurrent_detection;
+	bool phy_needs_mode;
 	bool ipg_isoc_en;
 	u16 max_packet_count;
 	u32 max_transfer_size;

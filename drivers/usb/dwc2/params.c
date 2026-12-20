@@ -114,6 +114,23 @@ static void dwc2_set_socfpga_agilex_params(struct dwc2_hsotg *hsotg)
 	p->no_clock_gating = true;
 }
 
+static void dwc2_set_sl2610_params(struct dwc2_hsotg *hsotg)
+{
+	struct dwc2_core_params *p = &hsotg->params;
+
+	p->otg_caps.hnp_support = false;
+	p->otg_caps.srp_support = false;
+	p->ahbcfg = GAHBCFG_HBSTLEN_INCR16 << GAHBCFG_HBSTLEN_SHIFT;
+	p->lpm = false;
+	p->lpm_clock_gating = false;
+	p->besl = false;
+	p->hird_threshold_en = false;
+	p->host_rx_fifo_size = 1944;
+	p->host_nperio_tx_fifo_size = 768;
+	p->host_perio_tx_fifo_size = 1536;
+	p->phy_needs_mode = true;
+}
+
 static void dwc2_set_rk_params(struct dwc2_hsotg *hsotg)
 {
 	struct dwc2_core_params *p = &hsotg->params;
@@ -320,6 +337,7 @@ const struct of_device_id dwc2_of_match_table[] = {
 	{ .compatible = "lantiq,xrx200-usb", .data = &dwc2_set_ltq_xrx200_params },
 	{ .compatible = "lantiq,xrx300-usb", .data = &dwc2_set_ltq_xrx200_params },
 	{ .compatible = "snps,dwc2" },
+	{ .compatible = "syna,sl2610-usb", .data = dwc2_set_sl2610_params },
 	{ .compatible = "samsung,s3c6400-hsotg",
 	  .data = dwc2_set_s3c6400_params },
 	{ .compatible = "amlogic,meson8-usb",

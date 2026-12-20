@@ -540,6 +540,22 @@ static int dwc2_driver_probe(struct platform_device *dev)
 	if (retval)
 		goto error;
 
+	if (hsotg->params.phy_needs_mode) {
+		enum phy_mode mode = PHY_MODE_USB_OTG;
+
+		if (hsotg->dr_mode == USB_DR_MODE_HOST)
+			mode = PHY_MODE_USB_HOST;
+		else if (hsotg->dr_mode == USB_DR_MODE_PERIPHERAL)
+			mode = PHY_MODE_USB_DEVICE;
+
+		retval = phy_set_mode(hsotg->phy, mode);
+		if (retval) {
+			dev_err_probe(hsotg->dev, retval,
+				      "failed to set PHY mode\n");
+			goto error;
+		}
+	}
+
 	if (hsotg->params.activate_stm_id_vb_detection) {
 		u32 ggpio;
 
