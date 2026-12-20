@@ -17,6 +17,7 @@ subdir-y += broadcom
 subdir-y += bst
 subdir-y += cavium
 subdir-y += cix
+subdir-y += d-robotics
 subdir-y += exynos
 subdir-y += freescale
 subdir-y += google

@@ -1,0 +1,389 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+/*
+ * D-Robotics RDK X5 V1.0
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+
+#include "x5.dtsi"
+#include "x5-pinctrl.h"
+
+/ {
+	model = "D-Robotics RDK X5";
+	compatible = "d-robotics,rdk-x5", "d-robotics,x5";
+
+	aliases {
+		ethernet0 = &gmac;
+		mmc1 = &sd;
+		serial0 = &uart0;
+		serial1 = &uart1;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	/* Crystal of the TCAN4550 CAN controller */
+	can_osc: clock-can {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <20000000>;
+		clock-output-names = "can_osc";
+	};
+
+	gpio-keys {
+		compatible = "gpio-keys";
+		pinctrl-names = "default";
+		pinctrl-0 = <&power_key_cfg>;
+
+		key-power {
+			label = "Power";
+			gpios = <&aon_gpio 2 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_POWER>;
+			debounce-interval = <100>;
+			wakeup-source;
+		};
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		led-act {
+			color = <LED_COLOR_ID_GREEN>;
+			function = LED_FUNCTION_ACTIVITY;
+			gpios = <&dsp_gpio 14 GPIO_ACTIVE_LOW>;
+			linux,default-trigger = "heartbeat";
+		};
+	};
+
+	/* The boot firmware sets the actual size */
+	memory@84000000 {
+		device_type = "memory";
+		reg = <0x0 0x84000000 0x0 0x7c000000>;
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		/* Firewalled by the boot firmware */
+		firewall@9fe7f000 {
+			reg = <0x0 0x9fe7f000 0x0 0x1000>;
+			no-map;
+		};
+
+		dsp@9fe80000 {
+			reg = <0x0 0x9fe80000 0x0 0x2200000>;
+			no-map;
+		};
+	};
+
+	vcc_sd: regulator-vcc-sd {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_sd";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpio = <&hs_gpio0 26 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		startup-delay-us = <20000>;
+		off-on-delay-us = <20000>;
+	};
+
+	vccio_sd: regulator-vccio-sd {
+		compatible = "regulator-gpio";
+		regulator-name = "vccio_sd";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <3300000>;
+		gpios = <&hs_gpio1 1 GPIO_ACTIVE_HIGH>;
+		gpios-states = <1>;
+		states = <1800000 0>, <3300000 1>;
+	};
+
+	vdd_gpu: regulator-vdd-gpu {
+		compatible = "regulator-fixed";
+		regulator-name = "vdd_gpu";
+		regulator-min-microvolt = <800000>;
+		regulator-max-microvolt = <800000>;
+		gpio = <&ls_gpio1 5 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		startup-delay-us = <3000>;
+	};
+
+	sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "RDK X5";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,bitclock-master = <&cpu_dai>;
+		simple-audio-card,frame-master = <&cpu_dai>;
+		simple-audio-card,mclk-fs = <256>;
+
+		cpu_dai: simple-audio-card,cpu {
+			sound-dai = <&i2s0>;
+		};
+
+		simple-audio-card,codec {
+			sound-dai = <&codec>;
+			clocks = <&dsp_crm X5_I2S0_MCLK>;
+		};
+	};
+};
+
+&aon_pinctrl {
+	power_key_cfg: power-key-cfg {
+		power-key-pins {
+			pinmux = <X5_PINMUX(X5_AON_GPIO0_PIN2, 0)>;
+			bias-pull-up;
+		};
+	};
+
+	codec_irq_cfg: codec-irq-cfg {
+		codec-irq-pins {
+			pinmux = <X5_PINMUX(X5_DSP_SPI6_MISO, 1)>;
+		};
+	};
+
+	i2c7_cfg: i2c7-cfg {
+		i2c7-pins {
+			pinmux = <X5_PINMUX(X5_DSP_I2C7_SCL, 0)>,
+				 <X5_PINMUX(X5_DSP_I2C7_SDA, 0)>;
+			bias-pull-up;
+		};
+	};
+
+	i2s0_cfg: i2s0-cfg {
+		i2s0-pins {
+			pinmux = <X5_PINMUX(X5_DSP_I2S0_MCLK, 0)>,
+				 <X5_PINMUX(X5_DSP_I2S0_SCLK, 0)>,
+				 <X5_PINMUX(X5_DSP_I2S0_WS, 0)>,
+				 <X5_PINMUX(X5_DSP_I2S0_DI, 0)>,
+				 <X5_PINMUX(X5_DSP_I2S0_DO, 0)>;
+			drive-strength = <3>;
+		};
+	};
+
+	uart0_cfg: uart0-cfg {
+		uart0-pins {
+			pinmux = <X5_PINMUX(X5_DSP_UART0_RXD, 0)>,
+				 <X5_PINMUX(X5_DSP_UART0_TXD, 0)>;
+			bias-pull-up;
+			drive-strength = <3>;
+		};
+	};
+};
+
+&gmac {
+	pinctrl-names = "default";
+	pinctrl-0 = <&gmac_cfg>;
+	phy-handle = <&phy0>;
+	phy-mode = "rgmii-id";
+	status = "okay";
+};
+
+&gpu {
+	status = "okay";
+};
+
+&hsio_pinctrl {
+	gmac_cfg: gmac-cfg {
+		gmac-pins {
+			pinmux = <X5_PINMUX(X5_HSIO_ENET_MDC, 0)>,
+				 <X5_PINMUX(X5_HSIO_ENET_MDIO, 0)>,
+				 <X5_PINMUX(X5_HSIO_ENET_TXD_0, 0)>,
+				 <X5_PINMUX(X5_HSIO_ENET_TXD_1, 0)>,
+				 <X5_PINMUX(X5_HSIO_ENET_TXD_2, 0)>,
+				 <X5_PINMUX(X5_HSIO_ENET_TXD_3, 0)>,
+				 <X5_PINMUX(X5_HSIO_ENET_TXEN, 0)>,
+				 <X5_PINMUX(X5_HSIO_ENET_TX_CLK, 0)>,
+				 <X5_PINMUX(X5_HSIO_ENET_RX_CLK, 0)>,
+				 <X5_PINMUX(X5_HSIO_ENET_RXD_0, 0)>,
+				 <X5_PINMUX(X5_HSIO_ENET_RXD_1, 0)>,
+				 <X5_PINMUX(X5_HSIO_ENET_RXD_2, 0)>,
+				 <X5_PINMUX(X5_HSIO_ENET_RXD_3, 0)>,
+				 <X5_PINMUX(X5_HSIO_ENET_RXDV, 0)>,
+				 <X5_PINMUX(X5_HSIO_ENET_PHY_CLK, 0)>;
+			bias-disable;
+			drive-strength = <13>;
+			power-source = <1800>;
+		};
+	};
+
+	sd_cfg: sd-cfg {
+		/* The card detect switch is open when a card is inserted */
+		cd-pins {
+			pinmux = <X5_PINMUX(X5_HSIO_SD_CDN, 2)>;
+			bias-pull-up;
+		};
+
+		clk-pins {
+			pinmux = <X5_PINMUX(X5_HSIO_SD_CLK, 0)>;
+			bias-pull-up;
+			drive-strength = <22>;
+			power-source = <0>;
+		};
+
+		cmd-data-pins {
+			pinmux = <X5_PINMUX(X5_HSIO_SD_CMD, 0)>,
+				 <X5_PINMUX(X5_HSIO_SD_DATA0, 0)>,
+				 <X5_PINMUX(X5_HSIO_SD_DATA1, 0)>,
+				 <X5_PINMUX(X5_HSIO_SD_DATA2, 0)>,
+				 <X5_PINMUX(X5_HSIO_SD_DATA3, 0)>;
+			bias-pull-up;
+			drive-strength = <16>;
+			power-source = <0>;
+		};
+	};
+};
+
+&i2c7 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c7_cfg>;
+	status = "okay";
+
+	codec: audio-codec@18 {
+		compatible = "everest,es8326";
+		reg = <0x18>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&codec_irq_cfg>;
+		interrupt-parent = <&dsp_gpio>;
+		interrupts = <21 IRQ_TYPE_EDGE_RISING>;
+		clocks = <&dsp_crm X5_I2S0_MCLK>;
+		clock-names = "mclk";
+		everest,interrupt-src = /bits/ 8 <0x08>;
+		everest,interrupt-clk = /bits/ 8 <0x00>;
+		#sound-dai-cells = <0>;
+	};
+};
+
+&i2s0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2s0_cfg>;
+	status = "okay";
+};
+
+&ls_gpio0 {
+	/* Takes the USB hub on the USB 3.0 port out of reset */
+	usb-hub-reset-hog {
+		gpio-hog;
+		gpios = <13 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "usb-hub-reset";
+	};
+};
+
+&lsio_pinctrl {
+	spi1_cfg: spi1-cfg {
+		spi1-pins {
+			pinmux = <X5_PINMUX(X5_LSIO_SPI1_SCLK, 0)>,
+				 <X5_PINMUX(X5_LSIO_SPI1_MISO, 0)>,
+				 <X5_PINMUX(X5_LSIO_SPI1_MOSI, 0)>;
+			drive-strength = <3>;
+		};
+	};
+
+	spi5_cfg: spi5-cfg {
+		spi5-pins {
+			pinmux = <X5_PINMUX(X5_LSIO_SPI5_SCLK, 0)>,
+				 <X5_PINMUX(X5_LSIO_SPI5_MISO, 0)>,
+				 <X5_PINMUX(X5_LSIO_SPI5_MOSI, 0)>;
+			drive-strength = <3>;
+		};
+	};
+
+	uart1_cfg: uart1-cfg {
+		uart1-pins {
+			pinmux = <X5_PINMUX(X5_LSIO_UART1_RX, 0)>,
+				 <X5_PINMUX(X5_LSIO_UART1_TX, 0)>;
+			bias-pull-up;
+			drive-strength = <13>;
+			power-source = <3300>;
+		};
+	};
+};
+
+&mdio {
+	reset-gpios = <&hs_gpio0 23 GPIO_ACTIVE_LOW>;
+	reset-delay-us = <1000>;
+	reset-post-delay-us = <32000>;
+
+	phy0: ethernet-phy@0 {
+		compatible = "ethernet-phy-ieee802.3-c22";
+		reg = <0>;
+	};
+};
+
+&power {
+	gpu-supply = <&vdd_gpu>;
+};
+
+&sd {
+	pinctrl-names = "default";
+	pinctrl-0 = <&sd_cfg>;
+	bus-width = <4>;
+	cap-sd-highspeed;
+	cd-gpios = <&hs_gpio0 18 GPIO_ACTIVE_HIGH>;
+	disable-wp;
+	no-1-8-v;
+	no-mmc;
+	no-sdio;
+	vmmc-supply = <&vcc_sd>;
+	vqmmc-supply = <&vccio_sd>;
+	status = "okay";
+};
+
+/* SPI of the 40-pin header */
+&spi1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&spi1_cfg>;
+	cs-gpios = <&ls_gpio0 17 GPIO_ACTIVE_LOW>,
+		   <&ls_gpio0 15 GPIO_ACTIVE_LOW>;
+	status = "okay";
+};
+
+&spi5 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&spi5_cfg>;
+	cs-gpios = <&ls_gpio1 1 GPIO_ACTIVE_LOW>;
+	status = "okay";
+
+	can@0 {
+		compatible = "ti,tcan4x5x";
+		reg = <0>;
+		clocks = <&can_osc>;
+		clock-names = "cclk";
+		interrupt-parent = <&ls_gpio0>;
+		interrupts = <12 IRQ_TYPE_EDGE_FALLING>;
+		reset-gpios = <&ls_gpio0 7 GPIO_ACTIVE_HIGH>;
+		bosch,mram-cfg = <0x0 0 0 10 0 0 10 10>;
+		spi-max-frequency = <10000000>;
+	};
+};
+
+&uart0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart0_cfg>;
+	status = "okay";
+};
+
+/* 40-pin header, pins 8 and 10 */
+&uart1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart1_cfg>;
+	status = "okay";
+};
+
+/* USB 2.0 Type-C port */
+&usb2 {
+	dr_mode = "peripheral";
+	status = "okay";
+};
+
+/* USB 3.0 Type-A ports, behind an on-board hub */
+&usb3 {
+	dr_mode = "host";
+	status = "okay";
+};
