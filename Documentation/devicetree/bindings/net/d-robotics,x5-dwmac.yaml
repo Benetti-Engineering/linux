@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/net/d-robotics,x5-dwmac.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: D-Robotics X5 DWMAC glue layer
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+select:
+  properties:
+    compatible:
+      contains:
+        const: d-robotics,x5-dwmac
+  required:
+    - compatible
+
+properties:
+  compatible:
+    items:
+      - const: d-robotics,x5-dwmac
+      - const: snps,dwmac-5.10a
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  interrupt-names:
+    const: macirq
+
+  clocks:
+    items:
+      - description: CSR clock
+      - description: PTP reference clock
+      - description: AXI clock
+      - description: Source of the RGMII clock, 125 MHz at all link speeds
+      - description: Reference clock of the PHY interface, 50 MHz
+
+  clock-names:
+    items:
+      - const: stmmaceth
+      - const: ptp_ref
+      - const: axi
+      - const: rgmii
+      - const: ref
+
+  resets:
+    maxItems: 1
+
+  reset-names:
+    const: stmmaceth
+
+  phy-mode:
+    enum:
+      - rgmii
+      - rgmii-id
+      - rgmii-rxid
+      - rgmii-txid
+      - rmii
+
+  d-robotics,hsio:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      Phandle to the high speed pin controller, which has the register to select
+      the PHY interface.
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - interrupt-names
+  - clocks
+  - clock-names
+  - resets
+  - reset-names
+  - phy-mode
+  - d-robotics,hsio
+
+allOf:
+  - $ref: snps,dwmac.yaml#
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/d-robotics,x5-crm.h>
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+    #include <dt-bindings/reset/d-robotics,x5-crm.h>
+
+    ethernet@35010000 {
+        compatible = "d-robotics,x5-dwmac", "snps,dwmac-5.10a";
+        reg = <0x35010000 0x10000>;
+        interrupts = <GIC_SPI 24 IRQ_TYPE_LEVEL_HIGH>;
+        interrupt-names = "macirq";
+        clocks = <&hps_crm X5_HSIO_ENET_PCLK>,
+                 <&hps_crm X5_HSIO_ENET_PTP_REF_CLK>,
+                 <&hps_crm X5_HSIO_ENET_AXI_CLK>,
+                 <&hps_crm X5_HSIO_ENET_RGMII_CLK>,
+                 <&hps_crm X5_HSIO_ENET_REF_CLK>;
+        clock-names = "stmmaceth", "ptp_ref", "axi", "rgmii", "ref";
+        resets = <&hps_crm X5_HSIO_ENET_RESET>;
+        reset-names = "stmmaceth";
+        d-robotics,hsio = <&hsio_pinctrl>;
+        phy-handle = <&phy0>;
+        phy-mode = "rgmii-id";
+
+        mdio {
+            compatible = "snps,dwmac-mdio";
+            #address-cells = <1>;
+            #size-cells = <0>;
+
+            phy0: ethernet-phy@0 {
+                reg = <0>;
+            };
+        };
+    };
+
+...
