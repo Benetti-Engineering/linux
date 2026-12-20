@@ -141,6 +141,15 @@ config ARCH_CIX
 	  This enables support for the Cixtech SoC family,
 	  like P1(sky1).
 
+config ARCH_D_ROBOTICS
+	bool "D-Robotics SoC family"
+	select GPIOLIB
+	select PINCTRL
+	select RESET_CONTROLLER
+	help
+	  This enables support for the D-Robotics SoC family, like the X5
+	  (Sunrise 5) of the RDK X5 board.
+
 config ARCH_EXYNOS
 	bool "Samsung Exynos SoC family"
 	select COMMON_CLK_SAMSUNG
