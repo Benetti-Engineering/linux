@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/power/d-robotics,x5-power-controller.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: D-Robotics X5 Power Controller
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The power controller switches the power domains of the X5 SoC. The domain IDs
+  are defined in <dt-bindings/power/d-robotics,x5-power.h>.
+
+allOf:
+  - $ref: power-domain.yaml#
+
+properties:
+  compatible:
+    const: d-robotics,x5-power-controller
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: APB clock of the GPU
+      - description: Core clock of the GPU
+
+  clock-names:
+    items:
+      - const: gpu-apb
+      - const: gpu-core
+
+  gpu-supply:
+    description: Supply of the GPU domain
+
+  '#power-domain-cells':
+    const: 1
+
+  d-robotics,noc:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      Phandle to the NoC control syscon, to disconnect the ports of a domain
+      before it is switched off.
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - clock-names
+  - '#power-domain-cells'
+  - d-robotics,noc
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/d-robotics,x5-crm.h>
+
+    power-controller@31030000 {
+        compatible = "d-robotics,x5-power-controller";
+        reg = <0x31030000 0x1100>;
+        clocks = <&hps_crm X5_GPU_PCLK>, <&hps_crm X5_GPU_GC8000L_CLK>;
+        clock-names = "gpu-apb", "gpu-core";
+        gpu-supply = <&vdd_gpu>;
+        #power-domain-cells = <1>;
+        d-robotics,noc = <&noc>;
+    };
+
+...
