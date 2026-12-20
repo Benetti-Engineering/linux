@@ -59,6 +59,7 @@ properties:
           - const: syna,sl2617
       - items:
           - enum:
+              - syna,sl2619-coralboard
               - syna,sl2619-rdk
           - const: syna,sl2619
 
