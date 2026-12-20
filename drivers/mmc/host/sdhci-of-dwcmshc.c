@@ -298,6 +298,9 @@ struct k230_priv  {
 
 #define DWCMSHC_MAX_OTHER_CLKS 3
 
+/* Index of the D-Robotics X5 block clock in other_clks */
+#define DWCMSHC_X5_BLOCK_CLK	1
+
 struct dwcmshc_priv {
 	struct clk	*bus_clk;
 	int vendor_specific_area1; /* P_VENDOR_SPECIFIC_AREA1 reg */
@@ -1430,6 +1433,85 @@ static int dwcmshc_hpe_gsc_init(struct device *dev, struct sdhci_host *host,
 	return 0;
 }
 
+static struct clk *x5_card_clk(struct sdhci_host *host)
+{
+	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
+	struct dwcmshc_priv *priv = sdhci_pltfm_priv(pltfm_host);
+
+	return priv->other_clks[DWCMSHC_X5_BLOCK_CLK].clk;
+}
+
+/* The card clock is divided from the block clock, not from the core clock */
+static unsigned int sdhci_x5_get_max_clock(struct sdhci_host *host)
+{
+	return clk_get_rate(x5_card_clk(host));
+}
+
+static void sdhci_x5_set_clock(struct sdhci_host *host, unsigned int clock)
+{
+	struct clk *clk = x5_card_clk(host);
+	u16 val = 0;
+
+	host->mmc->actual_clock = 0;
+
+	/* The divider must not be changed while its input clock is running */
+	clk_disable(clk);
+
+	sdhci_writew(host, 0, SDHCI_CLOCK_CONTROL);
+	if (clock) {
+		val = sdhci_calc_clk(host, clock, &host->mmc->actual_clock);
+		sdhci_writew(host, val, SDHCI_CLOCK_CONTROL);
+	}
+
+	if (clk_enable(clk)) {
+		dev_err(mmc_dev(host->mmc), "failed to enable the block clock\n");
+		return;
+	}
+
+	if (clock)
+		sdhci_enable_clk(host, val);
+}
+
+static void sdhci_x5_reset(struct sdhci_host *host, u8 mask)
+{
+	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
+	struct dwcmshc_priv *priv = sdhci_pltfm_priv(pltfm_host);
+
+	dwcmshc_reset(host, mask);
+
+	/* Disable the command conflict check */
+	if (mask & SDHCI_RESET_ALL)
+		sdhci_writeb(host, 0, priv->vendor_specific_area1 + DWCMSHC_HOST_CTRL3);
+}
+
+static int x5_init(struct device *dev, struct sdhci_host *host,
+		   struct dwcmshc_priv *dwc_priv)
+{
+	static const char * const clk_ids[] = {
+		"axi",
+		[DWCMSHC_X5_BLOCK_CLK] = "block",
+		"timer",
+	};
+	struct reset_control *reset;
+	int ret;
+
+	ret = dwcmshc_get_enable_other_clks(dev, dwc_priv, ARRAY_SIZE(clk_ids), clk_ids);
+	if (ret)
+		return ret;
+
+	reset = devm_reset_control_get_optional_exclusive(dev, NULL);
+	if (IS_ERR(reset))
+		return dev_err_probe(dev, PTR_ERR(reset), "failed to get the reset\n");
+
+	ret = reset_control_assert(reset);
+	if (ret)
+		return ret;
+
+	udelay(1);
+
+	return reset_control_deassert(reset);
+}
+
 static void sdhci_eic7700_set_clock(struct sdhci_host *host, unsigned int clock)
 {
 	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
@@ -2086,6 +2168,15 @@ static const struct sdhci_ops sdhci_dwcmshc_sg2042_ops = {
 	.platform_execute_tuning = th1520_execute_tuning,
 };
 
+static const struct sdhci_ops sdhci_dwcmshc_x5_ops = {
+	.set_clock		= sdhci_x5_set_clock,
+	.set_bus_width		= sdhci_set_bus_width,
+	.set_uhs_signaling	= dwcmshc_set_uhs_signaling,
+	.get_max_clock		= sdhci_x5_get_max_clock,
+	.reset			= sdhci_x5_reset,
+	.adma_write_desc	= dwcmshc_adma_write_desc,
+};
+
 static const struct sdhci_ops sdhci_dwcmshc_eic7700_ops = {
 	.set_clock = sdhci_eic7700_set_clock,
 	.get_max_clock = sdhci_pltfm_clk_get_max_clock,
@@ -2208,6 +2299,16 @@ static const struct dwcmshc_pltfm_data sdhci_dwcmshc_sg2042_pdata = {
 		.quirks2 = SDHCI_QUIRK2_PRESET_VALUE_BROKEN,
 	},
 	.init = sg2042_init,
+};
+
+static const struct dwcmshc_pltfm_data sdhci_dwcmshc_x5_pdata = {
+	.pdata = {
+		.ops = &sdhci_dwcmshc_x5_ops,
+		.quirks = SDHCI_QUIRK_CAP_CLOCK_BASE_BROKEN |
+			  SDHCI_QUIRK_SINGLE_POWER_WRITE,
+		.quirks2 = SDHCI_QUIRK2_PRESET_VALUE_BROKEN,
+	},
+	.init = x5_init,
 };
 
 static const struct dwcmshc_pltfm_data sdhci_dwcmshc_eic7700_pdata = {
@@ -2349,6 +2450,10 @@ static const struct of_device_id sdhci_dwcmshc_dt_ids[] = {
 	{
 		.compatible = "canaan,k230-sdio",
 		.data = &k230_sdio_data.dwcmshc_pdata,
+	},
+	{
+		.compatible = "d-robotics,x5-dwcmshc",
+		.data = &sdhci_dwcmshc_x5_pdata,
 	},
 	{
 		.compatible = "rockchip,rk3588-dwcmshc",
