@@ -1,0 +1,62 @@
+/* SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause) */
+/*
+ * Reset IDs of the D-Robotics X5 clock and reset modules
+ */
+
+#ifndef _DT_BINDINGS_RESET_D_ROBOTICS_X5_CRM_H
+#define _DT_BINDINGS_RESET_D_ROBOTICS_X5_CRM_H
+
+/* Always-on CRM */
+#define X5_AON_PMU_CNT_RESET		0
+#define X5_AON_GPIO_RESET		1
+#define X5_AON_RTC_RESET		2
+
+/* DSP CRM */
+#define X5_DSP_GPIO_RESET		0
+#define X5_DSP_UART_RESET		1
+#define X5_DSP_I2C_RESET		2
+#define X5_DSP_SPI_RESET		3
+#define X5_DSP_I2S0_RESET		4
+#define X5_DSP_I2S1_RESET		5
+
+/* HPS CRM */
+#define X5_WDT_RESET			0
+#define X5_GPU_GC8000_RESET		1
+#define X5_GPU_GC820_RESET		2
+#define X5_HSIO_QSPI_RESET		3
+#define X5_HSIO_ENET_RESET		4
+#define X5_HSIO_EMMC_RESET		5
+#define X5_HSIO_SD_RESET		6
+#define X5_HSIO_SDIO_RESET		7
+#define X5_HSIO_USB2_RESET		8
+#define X5_HSIO_USB3_RESET		9
+#define X5_HSIO_GPIO0_RESET		10
+#define X5_HSIO_GPIO1_RESET		11
+#define X5_LSIO_UART1_RESET		12
+#define X5_LSIO_UART2_RESET		13
+#define X5_LSIO_UART3_RESET		14
+#define X5_LSIO_UART4_RESET		15
+#define X5_LSIO_UART5_RESET		16
+#define X5_LSIO_UART6_RESET		17
+#define X5_LSIO_UART7_RESET		18
+#define X5_LSIO_SPI0_RESET		19
+#define X5_LSIO_SPI1_RESET		20
+#define X5_LSIO_SPI2_RESET		21
+#define X5_LSIO_SPI3_RESET		22
+#define X5_LSIO_SPI4_RESET		23
+#define X5_LSIO_SPI5_RESET		24
+#define X5_LSIO_GPIO0_RESET		25
+#define X5_LSIO_GPIO1_RESET		26
+#define X5_LSIO_I2C0_RESET		27
+#define X5_LSIO_I2C1_RESET		28
+#define X5_LSIO_I2C2_RESET		29
+#define X5_LSIO_I2C3_RESET		30
+#define X5_LSIO_I2C4_RESET		31
+#define X5_LSIO_I2C5_RESET		32
+#define X5_LSIO_I2C6_RESET		33
+#define X5_LSIO_PWM0_RESET		34
+#define X5_LSIO_PWM1_RESET		35
+#define X5_LSIO_PWM2_RESET		36
+#define X5_LSIO_PWM3_RESET		37
+
+#endif /* _DT_BINDINGS_RESET_D_ROBOTICS_X5_CRM_H */

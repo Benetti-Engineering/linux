@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/clock/d-robotics,x5-crm.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: D-Robotics X5 Clock and Reset Modules
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description: |
+  The clock and reset modules (CRM) of the X5 SoC provide the clocks and resets
+  of the always-on, DSP and HPS subsystems. The HPS subsystem includes the CPU,
+  the GPU and the high and low speed peripherals.
+
+  The clock and reset IDs are defined in
+  <dt-bindings/clock/d-robotics,x5-crm.h> and
+  <dt-bindings/reset/d-robotics,x5-crm.h>.
+
+properties:
+  compatible:
+    enum:
+      - d-robotics,x5-aon-crm
+      - d-robotics,x5-dsp-crm
+      - d-robotics,x5-hps-crm
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    minItems: 1
+    items:
+      - description: 24 MHz oscillator
+      - description: R output of the DSP PLL
+
+  clock-names:
+    minItems: 1
+    items:
+      - const: osc
+      - const: dsp-pll
+
+  '#clock-cells':
+    const: 1
+
+  '#reset-cells':
+    const: 1
+
+  d-robotics,noc:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      Phandle to the NoC control syscon. The NoC ports of the bus masters have
+      to be idled around changes of their clocks and resets.
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - clock-names
+  - '#clock-cells'
+  - '#reset-cells'
+  - d-robotics,noc
+
+allOf:
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: d-robotics,x5-aon-crm
+    then:
+      properties:
+        clocks:
+          minItems: 2
+        clock-names:
+          minItems: 2
+    else:
+      properties:
+        clocks:
+          maxItems: 1
+        clock-names:
+          maxItems: 1
+
+additionalProperties: false
+
+examples:
+  - |
+    clock-controller@34210000 {
+        compatible = "d-robotics,x5-hps-crm";
+        reg = <0x34210000 0x2400>;
+        clocks = <&osc>;
+        clock-names = "osc";
+        #clock-cells = <1>;
+        #reset-cells = <1>;
+        d-robotics,noc = <&noc>;
+    };
+
+...
