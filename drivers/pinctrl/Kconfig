@@ -665,6 +665,17 @@ config PINCTRL_UPBOARD
 	  To compile this driver as a module, choose M here: the module
 	  will be called pinctrl-upboard.
 
+config PINCTRL_X5
+	bool "D-Robotics X5 pin controller driver"
+	depends on ARCH_D_ROBOTICS || COMPILE_TEST
+	depends on HAS_IOMEM && OF
+	select GENERIC_PINCTRL
+	select MFD_SYSCON
+	default ARCH_D_ROBOTICS
+	help
+	  Say Y to enable the pin controllers of the D-Robotics X5 SoC, which
+	  select the function, bias, drive strength and IO voltage of the pads.
+
 config PINCTRL_ZYNQ
 	bool "Pinctrl driver for Xilinx Zynq"
 	depends on ARCH_ZYNQ || COMPILE_TEST
