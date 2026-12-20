@@ -1,0 +1,306 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+/*
+ * Copyright (C) 2026 Giulio Benetti <giulio.benetti@benettiengineering.com>
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/linux-event-codes.h>
+#include <dt-bindings/leds/common.h>
+
+#include "sl2619.dtsi"
+
+/ {
+	model = "Synaptics SL2619 Coralboard";
+	compatible = "syna,sl2619-coralboard", "syna,sl2619";
+
+	aliases {
+		i2c1 = &sm_i2c1;
+		i2c2 = &soc_i2c0;
+		i2c3 = &soc_i2c1;
+		mmc1 = &sdhci2;
+		mmc2 = &sdhci1;
+		serial0 = &sm_uart0;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	cpus {
+		cpu@0 {
+			cpu0-supply = <&vcore>;
+		};
+	};
+
+	gpio-keys {
+		compatible = "gpio-keys";
+		pinctrl-0 = <&user_button_pmux>;
+		pinctrl-names = "default";
+
+		button-user {
+			debounce-interval = <50>;
+			gpios = <&portb 26 GPIO_ACTIVE_LOW>;
+			label = "User Button";
+			linux,code = <KEY_ENTER>;
+		};
+	};
+
+	leds {
+		compatible = "gpio-leds";
+		pinctrl-0 = <&led_1_pmux>, <&led_2_pmux>;
+		pinctrl-names = "default";
+
+		led-0 {
+			color = <LED_COLOR_ID_BLUE>;
+			default-state = "off";
+			function = LED_FUNCTION_DISK_ACTIVITY;
+			gpios = <&portc 14 GPIO_ACTIVE_HIGH>;
+			linux,default-trigger = "mmc1";
+		};
+
+		led-1 {
+			color = <LED_COLOR_ID_RED>;
+			default-state = "off";
+			function = LED_FUNCTION_HEARTBEAT;
+			gpios = <&portc 15 GPIO_ACTIVE_HIGH>;
+			linux,default-trigger = "heartbeat";
+		};
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x0 0x00000000 0x0 0x80000000>;
+	};
+
+	usb1_vbus: regulator-usb1-vbus {
+		compatible = "regulator-fixed";
+		enable-active-high;
+		gpio = <&portb 22 GPIO_ACTIVE_HIGH>;
+		pinctrl-0 = <&usb_host_pwr_en_pmux>;
+		pinctrl-names = "default";
+		regulator-max-microvolt = <5000000>;
+		regulator-min-microvolt = <5000000>;
+		regulator-name = "usb1_vbus";
+	};
+
+	vmmc_sdhci2: regulator-vmmc-sdhci2 {
+		compatible = "regulator-fixed";
+		enable-active-high;
+		gpio = <&portb 21 GPIO_ACTIVE_HIGH>;
+		pinctrl-0 = <&vmmc_sdhci2_pmux>;
+		pinctrl-names = "default";
+		regulator-boot-on;
+		regulator-max-microvolt = <3300000>;
+		regulator-min-microvolt = <3300000>;
+		regulator-name = "vmmc_sdhci2";
+	};
+
+	vqmmc_sdhci2: regulator-vqmmc-sdhci2 {
+		compatible = "regulator-gpio";
+		gpios = <&portb 23 GPIO_ACTIVE_HIGH>;
+		pinctrl-0 = <&vqmmc_sdhci2_pmux>;
+		pinctrl-names = "default";
+		regulator-max-microvolt = <3300000>;
+		regulator-min-microvolt = <1800000>;
+		regulator-name = "vqmmc_sdhci2";
+		regulator-type = "voltage";
+		states = <1800000 0x0>,
+			 <3300000 0x1>;
+	};
+
+	sdio_pwrseq: sdio-pwrseq {
+		compatible = "mmc-pwrseq-simple";
+		pinctrl-0 = <&w_disable1_pmux>;
+		pinctrl-names = "default";
+		post-power-on-delay-ms = <50>;
+		reset-gpios = <&portb 16 GPIO_ACTIVE_LOW>;
+	};
+};
+
+&osc {
+	clock-frequency = <25000000>;
+};
+
+&pinctrl {
+	sdhci2_cdn_pmux: sdhci2-cdn-pmux {
+		drive-strength = <7>;
+		function = "sdio2";
+		groups = "GPIO22";
+	};
+
+	sdhci2_pmux: sdhci2-pmux {
+		drive-strength = <10>;
+		function = "sdio2";
+		groups = "GPIO16", "GPIO17", "GPIO18", "GPIO19", "GPIO20", "GPIO21";
+	};
+
+	soc_i2c0_pmux: soc-i2c0-pmux {
+		drive-strength = <7>;
+		function = "tw2";
+		groups = "GPIO23", "GPIO24";
+	};
+
+	soc_i2c1_pmux: soc-i2c1-pmux {
+		drive-strength = <7>;
+		function = "tw3";
+		groups = "GPIO27", "GPIO28";
+	};
+
+	usb_host_pwr_en_pmux: usb-host-pwr-en-pmux {
+		function = "gpio";
+		groups = "GPIO54";
+	};
+
+	user_button_pmux: user-button-pmux {
+		function = "gpio";
+		groups = "GPIO58";
+	};
+
+	vmmc_sdhci2_pmux: vmmc-sdhci2-pmux {
+		function = "gpio";
+		groups = "GPIO53";
+	};
+
+	vqmmc_sdhci2_pmux: vqmmc-sdhci2-pmux {
+		function = "gpio";
+		groups = "GPIO55";
+	};
+
+	w_disable1_pmux: w-disable1-pmux {
+		function = "gpio";
+		groups = "GPIO48";
+	};
+};
+
+&portb {
+	gpio-line-names =
+		"", "", "", "", "", "", "", "",
+		"SPI5_SS2", "", "GPIO42", "", "GPIO44", "GPIO45",
+		"POWER_SOURCE", "GPIO47",
+		"W_DISABLE1n", "M2_SDIO_HOST_WAKEn", "W_DISABLE2n",
+		"USB_HOST_OCSn", "", "USD_PWR_EN", "USB_HOST_POWER_EN",
+		"USD_VSEL",
+		"GPIO56", "WAKEUPn", "USER_BUTTONn", "", "", "", "", "";
+};
+
+&portc {
+	gpio-line-names =
+		"", "", "", "", "", "VCORE_ONn", "SM_SPI1_SS3", "",
+		"", "", "", "", "", "", "LED_1", "LED_2";
+};
+
+&sdhci1 {
+	keep-power-in-suspend;
+	mmc-pwrseq = <&sdio_pwrseq>;
+	no-mmc;
+	no-sd;
+	non-removable;
+
+	status = "okay";
+};
+
+&sdhci2 {
+	disable-wp;
+	no-mmc;
+	no-sdio;
+	pinctrl-0 = <&sdhci2_pmux>, <&sdhci2_cdn_pmux>;
+	pinctrl-names = "default";
+	vmmc-supply = <&vmmc_sdhci2>;
+	vqmmc-supply = <&vqmmc_sdhci2>;
+
+	status = "okay";
+};
+
+&sm_i2c1 {
+	clock-frequency = <100000>;
+	pinctrl-0 = <&sm_i2c1_pmux>;
+	pinctrl-names = "default";
+
+	status = "okay";
+
+	vcore: regulator@60 {
+		compatible = "silergy,sy8827n";
+		reg = <0x60>;
+		enable-gpios = <&portc 5 GPIO_ACTIVE_LOW>;
+		pinctrl-0 = <&vcore_gpio_pmux>;
+		pinctrl-names = "default";
+		regulator-active-discharge = <0>;
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-max-microvolt = <987500>;
+		regulator-min-microvolt = <700000>;
+		regulator-name = "vcore";
+	};
+};
+
+&sm_pinctrl {
+	led_1_pmux: led-1-pmux {
+		function = "gpio";
+		groups = "SM_GPIO14";
+	};
+
+	led_2_pmux: led-2-pmux {
+		function = "gpio";
+		groups = "SM_GPIO15";
+	};
+
+	sm_i2c1_pmux: i2c1-pmux {
+		drive-strength = <7>;
+		function = "tw1";
+		groups = "SM_GPIO3", "SM_GPIO4";
+	};
+
+	vcore_gpio_pmux: vcore-gpio-pmux {
+		function = "gpio";
+		groups = "SM_GPIO5";
+	};
+};
+
+&sm_uart0 {
+	status = "okay";
+};
+
+&soc_i2c0 {
+	clock-frequency = <400000>;
+	i2c-scl-falling-time-ns = <250>;
+	i2c-sda-falling-time-ns = <250>;
+	i2c-sda-hold-time-ns = <300>;
+	pinctrl-0 = <&soc_i2c0_pmux>;
+	pinctrl-names = "default";
+
+	status = "okay";
+};
+
+&soc_i2c1 {
+	clock-frequency = <100000>;
+	i2c-scl-falling-time-ns = <250>;
+	i2c-sda-falling-time-ns = <250>;
+	i2c-sda-hold-time-ns = <300>;
+	pinctrl-0 = <&soc_i2c1_pmux>;
+	pinctrl-names = "default";
+
+	status = "okay";
+};
+
+&usb0 {
+	dr_mode = "peripheral";
+
+	status = "okay";
+};
+
+&usb1 {
+	dr_mode = "host";
+	vbus-supply = <&usb1_vbus>;
+
+	status = "okay";
+};
+
+&usb_phy0 {
+	status = "okay";
+};
+
+&usb_phy1 {
+	status = "okay";
+};
