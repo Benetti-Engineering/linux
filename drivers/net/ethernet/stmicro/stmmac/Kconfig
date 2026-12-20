@@ -66,6 +66,17 @@ config DWMAC_ANARION
 
 	  This selects the Anarion SoC glue layer support for the stmmac driver.
 
+config DWMAC_D_ROBOTICS
+	tristate "D-Robotics X5 dwmac support"
+	default ARCH_D_ROBOTICS
+	depends on OF && (ARCH_D_ROBOTICS || COMPILE_TEST)
+	select MFD_SYSCON
+	help
+	  Support for the ethernet controller of the D-Robotics X5 SoC.
+
+	  This selects the X5 SoC glue layer support for the stmmac device
+	  driver.
+
 config DWMAC_EIC7700
 	tristate "Support for Eswin eic7700 ethernet driver"
 	depends on OF && HAS_DMA && ARCH_ESWIN || COMPILE_TEST
