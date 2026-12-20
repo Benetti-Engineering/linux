@@ -438,6 +438,16 @@ config RESET_UNIPHIER_GLUE
 	  on UniPhier SoCs. Say Y if you want to control reset signals
 	  provided by the glue layer.
 
+config RESET_X5
+	tristate "D-Robotics X5 reset driver"
+	depends on CLK_D_ROBOTICS_X5 || COMPILE_TEST
+	select AUXILIARY_BUS
+	select MFD_SYSCON
+	default CLK_D_ROBOTICS_X5
+	help
+	  This enables the reset controllers of the clock and reset modules of
+	  the D-Robotics X5 SoC.
+
 config RESET_ZYNQ
 	bool "ZYNQ Reset Driver" if COMPILE_TEST
 	default ARCH_ZYNQ
