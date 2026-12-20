@@ -126,6 +126,19 @@ config PHY_LPC18XX_USB_OTG
 	  This driver is need for USB0 support on LPC18xx/43xx and takes
 	  care of enabling and clock setup.
 
+config PHY_SL2610_USB2
+	tristate "Synaptics SL2610 USB2 PHY driver"
+	depends on ARCH_BERLIN || COMPILE_TEST
+	depends on OF && HAS_IOMEM
+	select GENERIC_PHY
+	help
+	  Enable this to support the USB2 PHYs of the Synaptics SL2610
+	  SoC family. Each of the two DesignWare HS OTG controllers of
+	  these SoCs has its own PHY, which is powered and set in host or
+	  device mode by this driver.
+
+	  To compile this driver as a module, choose M here.
+
 config PHY_NXP_PTN3222
 	tristate "NXP PTN3222 1-port eUSB2 to USB2 redriver"
 	depends on I2C

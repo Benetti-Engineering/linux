@@ -27134,6 +27134,13 @@ S:	Maintained
 F:	Documentation/devicetree/bindings/regulator/silergy,sy8106a.yaml
 F:	drivers/regulator/sy8106a-regulator.c
 
+SYNAPTICS SL2610 USB2 PHY DRIVER
+M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
+L:	linux-phy@lists.infradead.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/phy/syna,sl2610-usb2-phy.yaml
+F:	drivers/phy/phy-sl2610-usb2.c
+
 SYNC FILE FRAMEWORK
 M:	Sumit Semwal <sumit.semwal@linaro.org>
 L:	linux-media@vger.kernel.org
