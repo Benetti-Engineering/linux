@@ -2993,6 +2993,21 @@ F:	include/linux/moxtet.h
 F:	include/linux/turris-omnia-mcu-interface.h
 F:	include/linux/turris-signing-key.h
 
+ARM/D-ROBOTICS SOC SUPPORT
+M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
+L:	linux-arm-kernel@lists.infradead.org (moderated for non-subscribers)
+S:	Maintained
+F:	Documentation/devicetree/bindings/*/d-robotics,x5-*.yaml
+F:	Documentation/devicetree/bindings/arm/d-robotics.yaml
+F:	arch/arm64/boot/dts/d-robotics/
+F:	drivers/clk/d-robotics/
+F:	drivers/net/ethernet/stmicro/stmmac/dwmac-d-robotics.c
+F:	drivers/pinctrl/pinctrl-x5.c
+F:	drivers/pmdomain/d-robotics/
+F:	drivers/reset/reset-x5.c
+F:	include/dt-bindings/*/d-robotics,x5-*.h
+F:	include/linux/soc/d-robotics/
+
 ARM/FARADAY FA526 PORT
 M:	Hans Ulli Kroll <ulli.kroll@googlemail.com>
 L:	linux-arm-kernel@lists.infradead.org (moderated for non-subscribers)
