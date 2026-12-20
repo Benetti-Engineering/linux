@@ -32,6 +32,7 @@ properties:
           - sophgo,cv1800b-dwcmshc
           - sophgo,sg2002-dwcmshc
           - sophgo,sg2042-dwcmshc
+          - syna,sl2610-dwcmshc
           - thead,th1520-dwcmshc
           - eswin,eic7700-dwcmshc
 
@@ -53,7 +54,7 @@ properties:
     maxItems: 1
 
   resets:
-    minItems: 4
+    minItems: 1
     maxItems: 5
 
   reset-names:
@@ -86,6 +87,16 @@ properties:
   eswin,drive-impedance-ohms:
     description: Specifies the drive impedance in Ohm.
     enum: [33, 40, 50, 66, 100]
+
+  syna,chip-ctrl:
+    $ref: /schemas/types.yaml#/definitions/phandle-array
+    items:
+      - items:
+          - description: phandle to the SoC system controller (syscon)
+          - description: offset of the register enabling the loopback clock
+    description:
+      Present on controllers that have no Synopsys PHY. Their loopback clock
+      has to be enabled in the SoC system controller.
 
   hpe,gxp-sysreg:
     $ref: /schemas/types.yaml#/definitions/phandle-array
@@ -205,7 +216,30 @@ allOf:
       required:
         - eswin,hsp-sp-csr
         - eswin,drive-impedance-ohms
+
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: syna,sl2610-dwcmshc
+    then:
+      properties:
+        resets:
+          maxItems: 1
+        reset-names: false
     else:
+      properties:
+        syna,chip-ctrl: false
+
+  - if:
+      properties:
+        compatible:
+          not:
+            contains:
+              enum:
+                - eswin,eic7700-dwcmshc
+                - syna,sl2610-dwcmshc
+    then:
       properties:
         resets:
           minItems: 5
