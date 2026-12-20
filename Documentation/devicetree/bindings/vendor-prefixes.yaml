@@ -411,6 +411,8 @@ patternProperties:
     description: Shenzhen CYX Industrial Co., Ltd
   "^cznic,.*":
     description: CZ.NIC, z.s.p.o.
+  "^d-robotics,.*":
+    description: D-Robotics
   "^dallas,.*":
     description: Maxim Integrated Products (formerly Dallas Semiconductor)
   "^dataimage,.*":
