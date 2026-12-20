@@ -231,6 +231,7 @@
 #define DLL_ERROR_STS			BIT(1)
 
 #define FLAG_IO_FIXED_1V8	BIT(0)
+#define FLAG_NO_PHY		BIT(1)
 
 #define BOUNDARY_OK(addr, len) \
 	((addr | (SZ_128M - 1)) == ((addr + len - 1) | (SZ_128M - 1)))
@@ -254,6 +255,10 @@
 #define SD1_CTRL			0x08
 #define SD1_HOST_REG_VOL_STABLE		BIT(0)
 #define SD1_CARD_WRITE_PROT		BIT(2)
+
+/* Synaptics SL2610 specific registers */
+#define SL2610_LPBK_CLK_EN		BIT(4)
+#define SL2610_LPBK_CLK_SEL		BIT(5)
 
 /* Eswin specific Registers */
 #define EIC7700_CARD_CLK_STABLE		BIT(28)
@@ -1093,6 +1098,83 @@ static int th1520_init(struct device *dev,
 	sdhci_enable_v4_mode(host);
 
 	return 0;
+}
+
+static void sl2610_set_uhs_signaling(struct sdhci_host *host,
+				     unsigned int timing)
+{
+	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
+	struct dwcmshc_priv *priv = sdhci_pltfm_priv(pltfm_host);
+
+	if (priv->flags & FLAG_NO_PHY)
+		dwcmshc_set_uhs_signaling(host, timing);
+	else
+		th1520_set_uhs_signaling(host, timing);
+}
+
+static void sl2610_voltage_switch(struct sdhci_host *host)
+{
+	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
+	struct dwcmshc_priv *priv = sdhci_pltfm_priv(pltfm_host);
+
+	if (!(priv->flags & FLAG_NO_PHY))
+		dwcmshc_phy_init(host);
+}
+
+static int sl2610_execute_tuning(struct sdhci_host *host, u32 opcode)
+{
+	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
+	struct dwcmshc_priv *priv = sdhci_pltfm_priv(pltfm_host);
+
+	if (!(priv->flags & FLAG_NO_PHY))
+		return th1520_execute_tuning(host, opcode);
+
+	sdhci_start_tuning(host);
+	host->tuning_err = __sdhci_execute_tuning(host, opcode);
+	if (host->tuning_err)
+		return host->tuning_err;
+	sdhci_end_tuning(host);
+
+	return 0;
+}
+
+static int sl2610_init(struct device *dev, struct sdhci_host *host,
+		       struct dwcmshc_priv *dwc_priv)
+{
+	struct reset_control *rst;
+	struct regmap *regmap;
+	unsigned int offset;
+	int ret;
+
+	rst = devm_reset_control_get_optional_exclusive(dev, NULL);
+	if (IS_ERR(rst))
+		return dev_err_probe(dev, PTR_ERR(rst), "failed to get reset\n");
+
+	ret = reset_control_reset(rst);
+	if (ret)
+		return dev_err_probe(dev, ret, "failed to reset\n");
+
+	/*
+	 * Controllers without the Synopsys PHY need the loopback clock,
+	 * which is enabled in a register of the SoC system controller.
+	 */
+	if (of_property_present(dev->of_node, "syna,chip-ctrl")) {
+		regmap = syscon_regmap_lookup_by_phandle_args(dev->of_node,
+							      "syna,chip-ctrl",
+							      1, &offset);
+		if (IS_ERR(regmap))
+			return dev_err_probe(dev, PTR_ERR(regmap),
+					     "failed to get chip-ctrl\n");
+
+		ret = regmap_set_bits(regmap, offset,
+				      SL2610_LPBK_CLK_EN | SL2610_LPBK_CLK_SEL);
+		if (ret)
+			return ret;
+
+		dwc_priv->flags |= FLAG_NO_PHY;
+	}
+
+	return th1520_init(dev, host, dwc_priv);
 }
 
 static void cv18xx_sdhci_reset(struct sdhci_host *host, u8 mask)
@@ -2066,6 +2148,17 @@ static const struct sdhci_ops sdhci_dwcmshc_th1520_ops = {
 	.platform_execute_tuning = th1520_execute_tuning,
 };
 
+static const struct sdhci_ops sdhci_dwcmshc_sl2610_ops = {
+	.set_clock		= sdhci_set_clock,
+	.set_bus_width		= sdhci_set_bus_width,
+	.set_uhs_signaling	= sl2610_set_uhs_signaling,
+	.get_max_clock		= dwcmshc_get_max_clock,
+	.reset			= th1520_sdhci_reset,
+	.adma_write_desc	= dwcmshc_adma_write_desc,
+	.voltage_switch		= sl2610_voltage_switch,
+	.platform_execute_tuning = sl2610_execute_tuning,
+};
+
 static const struct sdhci_ops sdhci_dwcmshc_cv18xx_ops = {
 	.set_clock		= sdhci_set_clock,
 	.set_bus_width		= sdhci_set_bus_width,
@@ -2191,6 +2284,15 @@ static const struct dwcmshc_pltfm_data sdhci_dwcmshc_th1520_pdata = {
 		.quirks2 = SDHCI_QUIRK2_PRESET_VALUE_BROKEN,
 	},
 	.init = th1520_init,
+};
+
+static const struct dwcmshc_pltfm_data sdhci_dwcmshc_sl2610_pdata = {
+	.pdata = {
+		.ops = &sdhci_dwcmshc_sl2610_ops,
+		.quirks = SDHCI_QUIRK_CAP_CLOCK_BASE_BROKEN,
+		.quirks2 = SDHCI_QUIRK2_PRESET_VALUE_BROKEN,
+	},
+	.init = sl2610_init,
 };
 
 static const struct dwcmshc_pltfm_data sdhci_dwcmshc_cv18xx_pdata = {
@@ -2373,6 +2475,10 @@ static const struct of_device_id sdhci_dwcmshc_dt_ids[] = {
 	{
 		.compatible = "sophgo,sg2002-dwcmshc",
 		.data = &sdhci_dwcmshc_cv18xx_pdata,
+	},
+	{
+		.compatible = "syna,sl2610-dwcmshc",
+		.data = &sdhci_dwcmshc_sl2610_pdata,
 	},
 	{
 		.compatible = "thead,th1520-dwcmshc",
