@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config CLK_D_ROBOTICS_X5
+	bool "D-Robotics X5 clock support"
+	depends on ARCH_D_ROBOTICS || COMPILE_TEST
+	depends on HAS_IOMEM && OF
+	select AUXILIARY_BUS
+	select MFD_SYSCON
+	default ARCH_D_ROBOTICS
+	help
+	  Support for the clocks provided by the always-on, DSP and HPS clock
+	  and reset modules (CRM) of the D-Robotics X5 SoC. The driver also
+	  instantiates the reset controllers which are part of the same
+	  modules.
