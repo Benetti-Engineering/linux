@@ -59,6 +59,7 @@ properties:
               - cirrus,ep7209-syscon2
               - cirrus,ep7209-syscon3
               - cnxt,cx92755-uc
+              - d-robotics,x5-noc
               - econet,en751221-chip-scu
               - eswin,eic7700-syscfg
               - freecom,fsg-cs2-system-controller
