@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/arm/d-robotics.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: D-Robotics platforms
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  Boards with SoCs of D-Robotics, formerly a part of Horizon Robotics.
+
+properties:
+  $nodename:
+    const: /
+
+  compatible:
+    oneOf:
+      - description: X5 (Sunrise 5) based boards
+        items:
+          - enum:
+              - d-robotics,rdk-x5 # D-Robotics RDK X5
+          - const: d-robotics,x5
+
+additionalProperties: true
+
+...
