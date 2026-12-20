@@ -1,0 +1,150 @@
+/* SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause) */
+/*
+ * Pin numbers of the D-Robotics X5 pin controllers
+ */
+
+#ifndef __X5_PINCTRL_H__
+#define __X5_PINCTRL_H__
+
+#define X5_PINMUX(pin, func)	(((pin) << 16) | (func))
+
+/* Always-on and DSP pads (aon_pinctrl) */
+#define X5_AON_GPIO0_PIN0	0
+#define X5_AON_GPIO0_PIN1	1
+#define X5_AON_GPIO0_PIN2	2
+#define X5_AON_GPIO0_PIN3	3
+#define X5_AON_GPIO0_PIN4	4
+#define X5_AON_ENV_VDD		5
+#define X5_AON_ENV_CNN0		6
+#define X5_AON_ENV_CNN1		7
+#define X5_AON_PMIC_EN		8
+#define X5_AON_HW_RESETN	9
+#define X5_AON_RESETN_OUT	10
+#define X5_AON_IRQ_OUT		11
+#define X5_DSP_I2C7_SCL		12
+#define X5_DSP_I2C7_SDA		13
+#define X5_DSP_UART0_RXD	14
+#define X5_DSP_UART0_TXD	15
+#define X5_DSP_I2S0_MCLK	16
+#define X5_DSP_I2S0_SCLK	17
+#define X5_DSP_I2S0_WS		18
+#define X5_DSP_I2S0_DI		19
+#define X5_DSP_I2S0_DO		20
+#define X5_DSP_I2S1_MCLK	21
+#define X5_DSP_I2S1_SCLK	22
+#define X5_DSP_I2S1_WS		23
+#define X5_DSP_I2S1_DI		24
+#define X5_DSP_I2S1_DO		25
+#define X5_DSP_PDM_CKO		26
+#define X5_DSP_PDM_IN0		27
+#define X5_DSP_PDM_IN1		28
+#define X5_DSP_PDM_IN2		29
+#define X5_DSP_PDM_IN3		30
+#define X5_DSP_SPI6_SCLK	31
+#define X5_DSP_SPI6_SSN		32
+#define X5_DSP_SPI6_MISO	33
+#define X5_DSP_SPI6_MOSI	34
+
+/* High speed pads (hsio_pinctrl) */
+#define X5_HSIO_ENET_MDC	0
+#define X5_HSIO_ENET_MDIO	1
+#define X5_HSIO_ENET_TXD_0	2
+#define X5_HSIO_ENET_TXD_1	3
+#define X5_HSIO_ENET_TXD_2	4
+#define X5_HSIO_ENET_TXD_3	5
+#define X5_HSIO_ENET_TXEN	6
+#define X5_HSIO_ENET_TX_CLK	7
+#define X5_HSIO_ENET_RX_CLK	8
+#define X5_HSIO_ENET_RXD_0	9
+#define X5_HSIO_ENET_RXD_1	10
+#define X5_HSIO_ENET_RXD_2	11
+#define X5_HSIO_ENET_RXD_3	12
+#define X5_HSIO_ENET_RXDV	13
+#define X5_HSIO_ENET_PHY_CLK	14
+#define X5_HSIO_SD_WP		15
+#define X5_HSIO_SD_CLK		16
+#define X5_HSIO_SD_CMD		17
+#define X5_HSIO_SD_CDN		18
+#define X5_HSIO_SD_DATA0	19
+#define X5_HSIO_SD_DATA1	20
+#define X5_HSIO_SD_DATA2	21
+#define X5_HSIO_SD_DATA3	22
+#define X5_HSIO_SDIO_WP		23
+#define X5_HSIO_SDIO_CLK	24
+#define X5_HSIO_SDIO_CMD	25
+#define X5_HSIO_SDIO_CDN	26
+#define X5_HSIO_SDIO_DATA0	27
+#define X5_HSIO_SDIO_DATA1	28
+#define X5_HSIO_SDIO_DATA2	29
+#define X5_HSIO_SDIO_DATA3	30
+#define X5_HSIO_QSPI_SSN0	31
+#define X5_HSIO_QSPI_SSN1	32
+#define X5_HSIO_QSPI_SCLK	33
+#define X5_HSIO_QSPI_DATA0	34
+#define X5_HSIO_QSPI_DATA1	35
+#define X5_HSIO_QSPI_DATA2	36
+#define X5_HSIO_QSPI_DATA3	37
+#define X5_HSIO_EMMC_CLK	38
+#define X5_HSIO_EMMC_CMD	39
+#define X5_HSIO_EMMC_DATA0	40
+#define X5_HSIO_EMMC_DATA1	41
+#define X5_HSIO_EMMC_DATA2	42
+#define X5_HSIO_EMMC_DATA3	43
+#define X5_HSIO_EMMC_DATA4	44
+#define X5_HSIO_EMMC_DATA5	45
+#define X5_HSIO_EMMC_DATA6	46
+#define X5_HSIO_EMMC_DATA7	47
+#define X5_HSIO_EMMC_RSTN	48
+
+/* Low speed pads (lsio_pinctrl) */
+#define X5_LSIO_UART7_RX	0
+#define X5_LSIO_UART7_TX	1
+#define X5_LSIO_UART7_CTS	2
+#define X5_LSIO_UART7_RTS	3
+#define X5_LSIO_UART1_RX	4
+#define X5_LSIO_UART1_TX	5
+#define X5_LSIO_UART1_CTS	6
+#define X5_LSIO_UART1_RTS	7
+#define X5_LSIO_UART2_RX	8
+#define X5_LSIO_UART2_TX	9
+#define X5_LSIO_UART3_RX	10
+#define X5_LSIO_UART3_TX	11
+#define X5_LSIO_UART4_RX	12
+#define X5_LSIO_UART4_TX	13
+#define X5_LSIO_SPI0_SCLK	14
+#define X5_LSIO_SPI1_SSN_1	15
+#define X5_LSIO_SPI1_SCLK	16
+#define X5_LSIO_SPI1_SSN	17
+#define X5_LSIO_SPI1_MISO	18
+#define X5_LSIO_SPI1_MOSI	19
+#define X5_LSIO_SPI2_SCLK	20
+#define X5_LSIO_SPI2_SSN	21
+#define X5_LSIO_SPI2_MISO	22
+#define X5_LSIO_SPI2_MOSI	23
+#define X5_LSIO_SPI3_SCLK	24
+#define X5_LSIO_SPI3_SSN	25
+#define X5_LSIO_SPI3_MISO	26
+#define X5_LSIO_SPI3_MOSI	27
+#define X5_LSIO_SPI4_SCLK	28
+#define X5_LSIO_SPI4_SSN	29
+#define X5_LSIO_SPI4_MISO	30
+#define X5_LSIO_SPI4_MOSI	31
+#define X5_LSIO_SPI5_SCLK	32
+#define X5_LSIO_SPI5_SSN	33
+#define X5_LSIO_SPI5_MISO	34
+#define X5_LSIO_SPI5_MOSI	35
+#define X5_LSIO_SPI0_SSN	36
+#define X5_LSIO_SPI0_MISO	37
+#define X5_LSIO_SPI0_MOSI	38
+#define X5_LSIO_I2C0_SCL	39
+#define X5_LSIO_I2C0_SDA	40
+#define X5_LSIO_I2C1_SCL	41
+#define X5_LSIO_I2C1_SDA	42
+#define X5_LSIO_I2C2_SCL	43
+#define X5_LSIO_I2C2_SDA	44
+#define X5_LSIO_I2C3_SCL	45
+#define X5_LSIO_I2C3_SDA	46
+#define X5_LSIO_I2C4_SCL	47
+#define X5_LSIO_I2C4_SDA	48
+
+#endif /* __X5_PINCTRL_H__ */
