@@ -6,4 +6,5 @@ dtb-$(CONFIG_ARCH_BERLIN) += sl2611-rdk.dtb
 dtb-$(CONFIG_ARCH_BERLIN) += sl2613-rdk.dtb
 dtb-$(CONFIG_ARCH_BERLIN) += sl2615-rdk.dtb
 dtb-$(CONFIG_ARCH_BERLIN) += sl2617-rdk.dtb
+dtb-$(CONFIG_ARCH_BERLIN) += sl2619-coralboard.dtb
 dtb-$(CONFIG_ARCH_BERLIN) += sl2619-rdk.dtb
