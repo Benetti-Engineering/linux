@@ -807,6 +807,118 @@ static const struct rk_gmac_ops rk3528_ops = {
 	},
 };
 
+/* sys_grf */
+#define RK3562_GRF_SYS_SOC_CON0			0x0400
+#define RK3562_GRF_SYS_SOC_CON1			0x0404
+
+#define RK3562_GMAC1_RMII_SPEED100		GRF_BIT(11)
+#define RK3562_GMAC1_RMII_SPEED10		GRF_CLR_BIT(11)
+
+/* ioc_grf */
+#define RK3562_GRF_IOC_GMAC_IOFUNC0_CON0	0x10400
+#define RK3562_GRF_IOC_GMAC_IOFUNC0_CON1	0x10404
+#define RK3562_GRF_IOC_GMAC_IOFUNC1_CON0	0x00400
+#define RK3562_GRF_IOC_GMAC_IOFUNC1_CON1	0x00404
+
+#define RK3562_GMAC_RXCLK_DLY_ENABLE		GRF_BIT(1)
+#define RK3562_GMAC_RXCLK_DLY_DISABLE		GRF_CLR_BIT(1)
+#define RK3562_GMAC_TXCLK_DLY_ENABLE		GRF_BIT(0)
+#define RK3562_GMAC_TXCLK_DLY_DISABLE		GRF_CLR_BIT(0)
+
+#define RK3562_GMAC_CLK_RX_DL_CFG(val)		GRF_FIELD(15, 8, val)
+#define RK3562_GMAC_CLK_TX_DL_CFG(val)		GRF_FIELD(7, 0, val)
+
+#define RK3562_GMAC0_IO_EXTCLK_SELECT_IO	GRF_BIT(2)
+#define RK3562_GMAC0_IO_EXTCLK_SELECT_CRU	GRF_CLR_BIT(2)
+#define RK3562_GMAC1_IO_EXTCLK_SELECT_IO	GRF_BIT(3)
+#define RK3562_GMAC1_IO_EXTCLK_SELECT_CRU	GRF_CLR_BIT(3)
+
+static int rk3562_init(struct rk_priv_data *bsp_priv)
+{
+	u32 val;
+
+	switch (bsp_priv->id) {
+	case 0:
+		bsp_priv->clock_grf_reg = RK3562_GRF_SYS_SOC_CON0;
+		bsp_priv->clock.io_clksel_io_mask = BIT_U16(9);
+		bsp_priv->clock.gmii_clk_sel_mask = GENMASK_U16(8, 7);
+		bsp_priv->clock.rmii_clk_sel_mask = BIT_U16(7);
+		bsp_priv->clock.rmii_gate_en_mask = BIT_U16(6);
+		bsp_priv->clock.rmii_mode_mask = BIT_U16(5);
+
+		/* The clock pad selection exists in both pin groups */
+		val = bsp_priv->clock_input ? RK3562_GMAC0_IO_EXTCLK_SELECT_IO :
+					      RK3562_GMAC0_IO_EXTCLK_SELECT_CRU;
+		regmap_write(bsp_priv->php_grf,
+			     RK3562_GRF_IOC_GMAC_IOFUNC0_CON1, val);
+		regmap_write(bsp_priv->php_grf,
+			     RK3562_GRF_IOC_GMAC_IOFUNC1_CON1, val);
+		return 0;
+
+	case 1:
+		bsp_priv->clock_grf_reg = RK3562_GRF_SYS_SOC_CON1;
+		bsp_priv->clock.io_clksel_io_mask = BIT_U16(15);
+		bsp_priv->clock.rmii_clk_sel_mask = BIT_U16(13);
+		bsp_priv->clock.rmii_gate_en_mask = BIT_U16(12);
+		bsp_priv->supports_rgmii = false;
+
+		val = bsp_priv->clock_input ? RK3562_GMAC1_IO_EXTCLK_SELECT_IO :
+					      RK3562_GMAC1_IO_EXTCLK_SELECT_CRU;
+		regmap_write(bsp_priv->php_grf,
+			     RK3562_GRF_IOC_GMAC_IOFUNC1_CON1, val);
+		return 0;
+
+	default:
+		return -EINVAL;
+	}
+}
+
+static void rk3562_set_to_rgmii(struct rk_priv_data *bsp_priv,
+				int tx_delay, int rx_delay)
+{
+	/* m0 && m1 delay enabled */
+	regmap_write(bsp_priv->php_grf, RK3562_GRF_IOC_GMAC_IOFUNC0_CON1,
+		     DELAY_ENABLE(RK3562, tx_delay, rx_delay));
+	regmap_write(bsp_priv->php_grf, RK3562_GRF_IOC_GMAC_IOFUNC1_CON1,
+		     DELAY_ENABLE(RK3562, tx_delay, rx_delay));
+
+	/* m0 && m1 delay value */
+	regmap_write(bsp_priv->php_grf, RK3562_GRF_IOC_GMAC_IOFUNC0_CON0,
+		     RK3562_GMAC_CLK_TX_DL_CFG(tx_delay) |
+		     RK3562_GMAC_CLK_RX_DL_CFG(rx_delay));
+	regmap_write(bsp_priv->php_grf, RK3562_GRF_IOC_GMAC_IOFUNC1_CON0,
+		     RK3562_GMAC_CLK_TX_DL_CFG(tx_delay) |
+		     RK3562_GMAC_CLK_RX_DL_CFG(rx_delay));
+}
+
+static int rk3562_set_speed(struct rk_priv_data *bsp_priv,
+			    phy_interface_t interface, int speed)
+{
+	/* The gmac1 RMII speed bit is not in its clock register */
+	if (bsp_priv->id == 1 && interface == PHY_INTERFACE_MODE_RMII)
+		regmap_write(bsp_priv->grf, RK3562_GRF_SYS_SOC_CON0,
+			     speed == SPEED_100 ? RK3562_GMAC1_RMII_SPEED100 :
+						  RK3562_GMAC1_RMII_SPEED10);
+
+	return 0;
+}
+
+static const struct rk_gmac_ops rk3562_ops = {
+	.init = rk3562_init,
+	.set_to_rgmii = rk3562_set_to_rgmii,
+	.set_speed = rk3562_set_speed,
+
+	.supports_rmii = true,
+
+	.php_grf_required = true,
+	.regs_valid = true,
+	.regs = {
+		0xffa80000, /* gmac0 */
+		0xffb30000, /* gmac1 */
+		0x0, /* sentinel */
+	},
+};
+
 #define RK3568_GRF_GMAC0_CON0		0x0380
 #define RK3568_GRF_GMAC0_CON1		0x0384
 #define RK3568_GRF_GMAC1_CON0		0x0388
@@ -1719,6 +1831,7 @@ static const struct of_device_id rk_gmac_dwmac_match[] = {
 	{ .compatible = "rockchip,rk3399-gmac", .data = &rk3399_ops },
 	{ .compatible = "rockchip,rk3506-gmac", .data = &rk3506_ops },
 	{ .compatible = "rockchip,rk3528-gmac", .data = &rk3528_ops },
+	{ .compatible = "rockchip,rk3562-gmac", .data = &rk3562_ops },
 	{ .compatible = "rockchip,rk3568-gmac", .data = &rk3568_ops },
 	{ .compatible = "rockchip,rk3576-gmac", .data = &rk3576_ops },
 	{ .compatible = "rockchip,rk3588-gmac", .data = &rk3588_ops },
