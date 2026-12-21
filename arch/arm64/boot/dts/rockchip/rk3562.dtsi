@@ -1257,6 +1257,54 @@
 			status = "disabled";
 		};
 
+		gmac0: ethernet@ffa80000 {
+			compatible = "rockchip,rk3562-gmac", "snps,dwmac-4.20a";
+			reg = <0x0 0xffa80000 0x0 0x10000>;
+			clocks = <&cru CLK_GMAC_125M_CRU_I>,
+				 <&cru CLK_GMAC_50M_CRU_I>,
+				 <&cru PCLK_GMAC>,
+				 <&cru ACLK_GMAC>;
+			clock-names = "stmmaceth",
+				      "clk_mac_ref",
+				      "pclk_mac",
+				      "aclk_mac";
+			interrupts = <GIC_SPI 73 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 70 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "macirq", "eth_wake_irq";
+			resets = <&cru SRST_A_GMAC>;
+			reset-names = "stmmaceth";
+			rockchip,grf = <&sys_grf>;
+			rockchip,php-grf = <&ioc_grf>;
+			snps,axi-config = <&gmac0_stmmac_axi_setup>;
+			snps,mixed-burst;
+			snps,mtl-rx-config = <&gmac0_mtl_rx_setup>;
+			snps,mtl-tx-config = <&gmac0_mtl_tx_setup>;
+			snps,tso;
+			status = "disabled";
+
+			mdio0: mdio {
+				compatible = "snps,dwmac-mdio";
+				#address-cells = <0x1>;
+				#size-cells = <0x0>;
+			};
+
+			gmac0_stmmac_axi_setup: stmmac-axi-config {
+				snps,blen = <0 0 0 0 16 8 4>;
+				snps,rd_osr_lmt = <8>;
+				snps,wr_osr_lmt = <4>;
+			};
+
+			gmac0_mtl_rx_setup: rx-queues-config {
+				snps,rx-queues-to-use = <1>;
+				queue0 {};
+			};
+
+			gmac0_mtl_tx_setup: tx-queues-config {
+				snps,tx-queues-to-use = <1>;
+				queue0 {};
+			};
+		};
+
 		saradc1: adc@ffaa0000 {
 			compatible = "rockchip,rk3562-saradc";
 			reg = <0x0 0xffaa0000 0x0 0x100>;
