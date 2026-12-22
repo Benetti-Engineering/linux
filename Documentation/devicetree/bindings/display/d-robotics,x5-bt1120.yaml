@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/display/d-robotics,x5-bt1120.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: D-Robotics X5 BT.1120 display controller
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The controller reads YUV frames from memory or receives pixels from
+  the display compositor. It generates an embedded-sync parallel stream.
+
+properties:
+  compatible:
+    const: d-robotics,x5-bt1120
+
+  reg:
+    items:
+      - description: Scanout registers
+      - description: Display subsystem input selection register
+
+  reg-names:
+    items:
+      - const: controller
+      - const: input-select
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    maxItems: 3
+
+  clock-names:
+    items:
+      - const: apb
+      - const: axi
+      - const: pixel
+
+  resets:
+    maxItems: 1
+
+  port:
+    $ref: /schemas/graph.yaml#/properties/port
+    description: BT.1120 output
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - interrupts
+  - clocks
+  - clock-names
+  - resets
+  - port
+
+additionalProperties: false
+
+examples:
+  - |
+    display-controller@3e010000 {
+        compatible = "d-robotics,x5-bt1120";
+        reg = <0x3e010000 0x10000>, <0x3e0a0014 4>;
+        reg-names = "controller", "input-select";
+        interrupts = <0 52 4>;
+        clocks = <&crm 98>, <&crm 97>, <&crm 96>;
+        clock-names = "apb", "axi", "pixel";
+        resets = <&crm 38>;
+        port {
+            endpoint {
+                remote-endpoint = <&hdmi_in>;
+            };
+        };
+    };
