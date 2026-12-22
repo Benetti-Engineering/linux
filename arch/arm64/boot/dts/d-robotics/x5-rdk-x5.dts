@@ -18,6 +18,7 @@
 
 	aliases {
 		ethernet0 = &gmac;
+		i2c0 = &i2c0;
 		mmc1 = &sd;
 		serial0 = &uart0;
 		serial1 = &uart1;
@@ -239,6 +240,13 @@
 	};
 };
 
+&i2c0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c0_cfg>;
+	clock-frequency = <100000>;
+	status = "okay";
+};
+
 &i2c7 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&i2c7_cfg>;
@@ -276,6 +284,16 @@
 };
 
 &lsio_pinctrl {
+	i2c0_cfg: i2c0-cfg {
+		i2c0-pins {
+			pinmux = <X5_PINMUX(X5_LSIO_I2C0_SCL, 0)>,
+				 <X5_PINMUX(X5_LSIO_I2C0_SDA, 0)>;
+			bias-pull-up;
+			drive-strength = <13>;
+			power-source = <3300>;
+		};
+	};
+
 	spi1_cfg: spi1-cfg {
 		spi1-pins {
 			pinmux = <X5_PINMUX(X5_LSIO_SPI1_SCLK, 0)>,
