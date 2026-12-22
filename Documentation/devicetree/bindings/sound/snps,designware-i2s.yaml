@@ -13,7 +13,9 @@ properties:
   compatible:
     oneOf:
       - items:
-          - const: canaan,k210-i2s
+          - enum:
+              - canaan,k210-i2s
+              - d-robotics,x5-i2s
           - const: snps,designware-i2s
       - enum:
           - snps,designware-i2s
@@ -109,9 +111,9 @@ allOf:
     then:
       properties:
         clocks:
-          maxItems: 1
+          maxItems: 2
         clock-names:
-          maxItems: 1
+          maxItems: 2
         resets:
           maxItems: 1
     else:
@@ -119,6 +121,20 @@ allOf:
         resets:
           minItems: 2
           maxItems: 2
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: d-robotics,x5-i2s
+    then:
+      properties:
+        clocks:
+          minItems: 2
+        clock-names:
+          minItems: 2
+      required:
+        - clock-names
+        - resets
   - if:
       properties:
         compatible:
