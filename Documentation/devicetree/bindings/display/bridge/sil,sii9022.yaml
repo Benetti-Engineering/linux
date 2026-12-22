@@ -83,7 +83,7 @@ properties:
       port@0:
         unevaluatedProperties: false
         $ref: /schemas/graph.yaml#/$defs/port-base
-        description: Parallel RGB input port
+        description: Parallel RGB or embedded-sync YCbCr input port
 
         properties:
           endpoint:
@@ -91,6 +91,12 @@ properties:
             unevaluatedProperties: false
 
             properties:
+              bus-type:
+                $ref: /schemas/types.yaml#/definitions/uint32
+                description: Parallel RGB (5) or 16-bit embedded-sync BT.1120 (6).
+                enum: [ 5, 6 ]
+                default: 5
+
               bus-width:
                 description:
                   Endpoint bus width.
