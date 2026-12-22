@@ -85,6 +85,7 @@ properties:
         items:
           - enum:
               - axiado,ax3005-spi
+              - d-robotics,x5-spi
           - const: snps,dwc-ssi-1.01a
       - description: Vendor controllers which use snps,dwc-ssi-2.00a as fallback
         items:
