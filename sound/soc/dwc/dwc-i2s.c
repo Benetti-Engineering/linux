@@ -967,6 +967,17 @@ static int dw_i2s_probe(struct platform_device *pdev)
 			return ret;
 	}
 
+	/* The registers are only reachable with the bus clock running */
+	if (!pdata) {
+		struct clk *pclk = devm_clk_get_optional_enabled(&pdev->dev, "apb");
+
+		if (IS_ERR(pclk)) {
+			ret = dev_err_probe(&pdev->dev, PTR_ERR(pclk),
+					    "failed to get the apb clock\n");
+			goto err_assert_reset;
+		}
+	}
+
 	irq = platform_get_irq_optional(pdev, 0);
 	if (irq == -EPROBE_DEFER)
 		return irq;
