@@ -9,6 +9,8 @@
 #include <dt-bindings/input/input.h>
 #include <dt-bindings/leds/common.h>
 
+#include <dt-bindings/media/video-interfaces.h>
+
 #include "x5.dtsi"
 #include "x5-pinctrl.h"
 
@@ -47,6 +49,17 @@
 			linux,code = <KEY_POWER>;
 			debounce-interval = <100>;
 			wakeup-source;
+		};
+	};
+
+	hdmi-connector {
+		compatible = "hdmi-connector";
+		type = "a";
+
+		port {
+			hdmi_in: endpoint {
+				remote-endpoint = <&sii_out>;
+			};
 		};
 	};
 
@@ -148,6 +161,13 @@
 		};
 	};
 
+	hdmi_cfg: hdmi-cfg {
+		hdmi-pins {
+			pinmux = <X5_PINMUX(X5_DSP_SPI6_SCLK, 1)>,
+				 <X5_PINMUX(X5_DSP_SPI6_SSN, 1)>;
+		};
+	};
+
 	i2c7_cfg: i2c7-cfg {
 		i2c7-pins {
 			pinmux = <X5_PINMUX(X5_DSP_I2C7_SCL, 0)>,
@@ -174,6 +194,56 @@
 			bias-pull-up;
 			drive-strength = <3>;
 		};
+	};
+};
+
+&bt1120 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&bt_voltage &bt_pins &bt_data &bt_clock>;
+	status = "okay";
+
+	port {
+		bt_out: endpoint {
+			remote-endpoint = <&sii_in>;
+		};
+	};
+};
+
+&disp_pins {
+	bt_pins: bt1120-pins {
+		/* Pull up the clock and data lines with drive code 2. */
+		pinctrl-single,pins = <0x00 0x12>,
+				      <0x04 0x12>,
+				      <0x08 0x12>,
+				      <0x0c 0x12>,
+				      <0x10 0x12>,
+				      <0x14 0x12>,
+				      <0x18 0x12>,
+				      <0x1c 0x12>,
+				      <0x20 0x12>,
+				      <0x24 0x12>,
+				      <0x28 0x12>,
+				      <0x2c 0x12>,
+				      <0x30 0x12>,
+				      <0x34 0x12>,
+				      <0x38 0x12>,
+				      <0x3c 0x12>,
+				      <0x40 0x12>;
+	};
+};
+
+&disp_mux {
+	bt_voltage: voltage-pins {
+		/* All four banks use 1.8 V. */
+		pinctrl-single,bits = <0x0 0x0f 0x0f>;
+	};
+
+	bt_data: data-pins {
+		pinctrl-single,bits = <0x4 0x55555555 0xffffffff>;
+	};
+
+	bt_clock: clock-pin {
+		pinctrl-single,bits = <0x8 0x01 0x03>;
 	};
 };
 
@@ -264,6 +334,39 @@
 		everest,interrupt-src = /bits/ 8 <0x08>;
 		everest,interrupt-clk = /bits/ 8 <0x00>;
 		#sound-dai-cells = <0>;
+	};
+
+	bridge@3b {
+		compatible = "sil,sii9022";
+		reg = <0x3b>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&hdmi_cfg>;
+		interrupt-parent = <&dsp_gpio>;
+		interrupts = <19 IRQ_TYPE_EDGE_FALLING>;
+		reset-gpios = <&dsp_gpio 20 GPIO_ACTIVE_LOW>;
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+
+				sii_in: endpoint {
+					remote-endpoint = <&bt_out>;
+					bus-type = <MEDIA_BUS_TYPE_BT656>;
+					bus-width = <16>;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+
+				sii_out: endpoint {
+					remote-endpoint = <&hdmi_in>;
+				};
+			};
+		};
 	};
 };
 

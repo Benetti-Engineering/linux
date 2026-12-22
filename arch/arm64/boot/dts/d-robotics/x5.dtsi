@@ -936,5 +936,38 @@
 			power-domains = <&power X5_PD_GPU>;
 			status = "disabled";
 		};
+
+		bt1120: display-controller@3e010000 {
+			compatible = "d-robotics,x5-bt1120";
+			reg = <0x0 0x3e010000 0x0 0x10000>,
+			      <0x0 0x3e0a0014 0x0 0x4>;
+			reg-names = "controller", "input-select";
+			interrupts = <GIC_SPI 52 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&hps_crm X5_BT1120_PCLK>,
+				 <&hps_crm X5_BT1120_ACLK>,
+				 <&hps_crm X5_BT1120_PIXEL_CLK>;
+			clock-names = "apb", "axi", "pixel";
+			assigned-clocks = <&hps_crm X5_BT1120_ACLK>;
+			assigned-clock-rates = <600000000>;
+			resets = <&hps_crm X5_BT1120_RESET>;
+			status = "disabled";
+		};
+
+		disp_pins: pinctrl@3e0a0054 {
+			compatible = "pinctrl-single";
+			reg = <0x0 0x3e0a0054 0x0 0x44>;
+			#pinctrl-cells = <1>;
+			pinctrl-single,register-width = <32>;
+			pinctrl-single,function-mask = <0x3f>;
+		};
+
+		disp_mux: pinctrl@3e0a0098 {
+			compatible = "pinctrl-single";
+			reg = <0x0 0x3e0a0098 0x0 0xc>;
+			#pinctrl-cells = <2>;
+			pinctrl-single,register-width = <32>;
+			pinctrl-single,bit-per-mux;
+			pinctrl-single,function-mask = <1>;
+		};
 	};
 };
