@@ -30,6 +30,14 @@
 
 #include <sound/hdmi-codec.h>
 
+#include <dt-bindings/media/video-interfaces.h>
+
+#define SII902X_SYNC_CTRL			0x60
+#define SII902X_SYNC_EMBEDDED			BIT(7)
+#define SII902X_SYNC_EXTRACT			0x63
+#define SII902X_SYNC_EXTRACT_ENABLE		BIT(6)
+#define SII902X_CHANNEL_SWAP			BIT(0)
+
 #define SII902X_TPI_VIDEO_DATA			0x0
 
 #define SII902X_TPI_PIXEL_REPETITION		0x8
@@ -179,6 +187,7 @@ struct sii902x {
 	struct gpio_desc *reset_gpio;
 	struct i2c_mux_core *i2cmux;
 	u32 bus_width;
+	bool embedded_sync;
 
 	/*
 	 * Mutex protects audio and video functions from interfering
@@ -358,6 +367,22 @@ static void sii902x_bridge_atomic_enable(struct drm_bridge *bridge,
 	mutex_unlock(&sii902x->mutex);
 }
 
+static int sii902x_set_embedded_sync(struct regmap *map,
+				      const struct drm_display_mode *mode)
+{
+	u16 front = mode->hsync_start - mode->hdisplay;
+	u16 sync = mode->hsync_end - mode->hsync_start;
+	u8 timing[10] = {
+		[0] = SII902X_SYNC_EMBEDDED,
+		[2] = front, [3] = front >> 8,
+		[6] = sync, [7] = sync >> 8,
+		[8] = mode->vsync_start - mode->vdisplay,
+		[9] = mode->vsync_end - mode->vsync_start,
+	};
+
+	return regmap_bulk_write(map, SII902X_SYNC_CTRL, timing, sizeof(timing));
+}
+
 static void sii902x_bridge_mode_set(struct drm_bridge *bridge,
 				    const struct drm_display_mode *mode,
 				    const struct drm_display_mode *adj)
@@ -384,7 +409,16 @@ static void sii902x_bridge_mode_set(struct drm_bridge *bridge,
 
 	mutex_lock(&sii902x->mutex);
 
-	ret = regmap_bulk_write(regmap, SII902X_TPI_VIDEO_DATA, buf, 10);
+	if (sii902x->embedded_sync) {
+		buf[9] = SII902X_TPI_AVI_INPUT_COLORSPACE_YUV422;
+		buf[10] = 0; /* Convert to RGB */
+		buf[11] = SII902X_CHANNEL_SWAP;
+	}
+
+	ret = regmap_bulk_write(regmap, SII902X_TPI_VIDEO_DATA, buf,
+				sii902x->embedded_sync ? 12 : 10);
+	if (!ret && sii902x->embedded_sync)
+		ret = sii902x_set_embedded_sync(regmap, adj);
 	if (ret)
 		goto out;
 
@@ -406,6 +440,11 @@ static void sii902x_bridge_mode_set(struct drm_bridge *bridge,
 			  buf + HDMI_INFOFRAME_HEADER_SIZE - 1,
 			  HDMI_AVI_INFOFRAME_SIZE + 1);
 
+	/* Enable extraction after writing the AVI packet. */
+	if (sii902x->embedded_sync)
+		regmap_set_bits(regmap, SII902X_SYNC_EXTRACT,
+				SII902X_SYNC_EXTRACT_ENABLE);
+
 out:
 	mutex_unlock(&sii902x->mutex);
 }
@@ -415,7 +454,8 @@ static int sii902x_bridge_attach(struct drm_bridge *bridge,
 				 enum drm_bridge_attach_flags flags)
 {
 	struct sii902x *sii902x = bridge_to_sii902x(bridge);
-	u32 bus_format = MEDIA_BUS_FMT_RGB888_1X24;
+	u32 bus_format = sii902x->embedded_sync ? MEDIA_BUS_FMT_UYVY8_1X16 :
+						 MEDIA_BUS_FMT_RGB888_1X24;
 	struct drm_device *drm = bridge->dev;
 	int ret;
 
@@ -488,7 +528,8 @@ static u32 *sii902x_bridge_atomic_get_input_bus_fmts(struct drm_bridge *bridge,
 
 	switch (sii902x->bus_width) {
 	case 16:
-		input_fmts[0] = MEDIA_BUS_FMT_RGB565_1X16;
+		input_fmts[0] = sii902x->embedded_sync ? MEDIA_BUS_FMT_UYVY8_1X16 :
+							MEDIA_BUS_FMT_RGB565_1X16;
 		break;
 	case 18:
 		input_fmts[0] = MEDIA_BUS_FMT_RGB666_1X18;
@@ -528,6 +569,17 @@ sii902x_bridge_mode_valid(struct drm_bridge *bridge,
 			  const struct drm_display_info *info,
 			  const struct drm_display_mode *mode)
 {
+	if (bridge_to_sii902x(bridge)->embedded_sync) {
+		if (mode->flags & DRM_MODE_FLAG_INTERLACE)
+			return MODE_NO_INTERLACE;
+		if (mode->hsync_start - mode->hdisplay > 1023 ||
+		    mode->hsync_end - mode->hsync_start > 1023)
+			return MODE_BAD_HVALUE;
+		if (mode->vsync_start - mode->vdisplay > 255 ||
+		    mode->vsync_end - mode->vsync_start > 255)
+			return MODE_BAD_VVALUE;
+	}
+
 	if (mode->clock < SII902X_MIN_PIXEL_CLOCK_KHZ)
 		return MODE_CLOCK_LOW;
 
@@ -1188,8 +1240,16 @@ static int sii902x_probe(struct i2c_client *client)
 
 	sii902x->bus_width = 24;
 	endpoint = of_graph_get_endpoint_by_regs(dev->of_node, 0, -1);
-	if (endpoint)
+	if (endpoint) {
+		u32 bus = MEDIA_BUS_TYPE_PARALLEL;
+
 		of_property_read_u32(endpoint, "bus-width", &sii902x->bus_width);
+		of_property_read_u32(endpoint, "bus-type", &bus);
+		of_node_put(endpoint);
+		sii902x->embedded_sync = bus == MEDIA_BUS_TYPE_BT656;
+		if (sii902x->embedded_sync && sii902x->bus_width != 16)
+			return dev_err_probe(dev, -EINVAL, "BT.1120 requires 16 data lines\n");
+	}
 
 	endpoint = of_graph_get_endpoint_by_regs(dev->of_node, 1, -1);
 	if (endpoint) {
