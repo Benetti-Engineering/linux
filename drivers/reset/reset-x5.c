@@ -150,8 +150,10 @@ static int x5_reset_assert(struct reset_controller_dev *rcdev, unsigned long id)
 	/* A master must not be reset with transactions in flight */
 	if (map->noc_port) {
 		ret = x5_noc_set_idle(rst->noc, map->noc_port, true);
-		if (ret)
+		if (ret) {
+			x5_noc_request(rst->noc, map->noc_port, false);
 			return ret;
+		}
 	}
 
 	x5_reset_update(rst, map, true);
