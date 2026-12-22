@@ -1495,9 +1495,24 @@ static int x5_init(struct device *dev, struct sdhci_host *host,
 	struct reset_control *reset;
 	int ret;
 
-	ret = dwcmshc_get_enable_other_clks(dev, dwc_priv, ARRAY_SIZE(clk_ids), clk_ids);
+	if (IS_ERR(dwc_priv->bus_clk))
+		return dev_err_probe(dev, PTR_ERR(dwc_priv->bus_clk),
+				     "failed to get bus clock\n");
+
+	for (int i = 0; i < ARRAY_SIZE(clk_ids); i++)
+		dwc_priv->other_clks[i].id = clk_ids[i];
+
+	ret = devm_clk_bulk_get(dev, ARRAY_SIZE(clk_ids), dwc_priv->other_clks);
 	if (ret)
-		return ret;
+		return dev_err_probe(dev, ret, "failed to get X5 host clocks\n");
+
+	ret = clk_bulk_prepare_enable(ARRAY_SIZE(clk_ids), dwc_priv->other_clks);
+	if (ret)
+		return dev_err_probe(dev, ret, "failed to enable X5 host clocks\n");
+
+	dwc_priv->num_other_clks = ARRAY_SIZE(clk_ids);
+	if (!clk_get_rate(x5_card_clk(host)))
+		return dev_err_probe(dev, -EINVAL, "invalid block clock rate\n");
 
 	reset = devm_reset_control_get_optional_exclusive(dev, NULL);
 	if (IS_ERR(reset))
