@@ -136,5 +136,10 @@
 #define X5_LSIO_PWM2_PCLK		91
 #define X5_LSIO_PWM3_PCLK		92
 #define X5_LSIO_PCLK			93
+#define X5_DISP_PLL_P			94
+#define X5_DISP_PLL_R			95
+#define X5_BT1120_PIXEL_CLK			96
+#define X5_BT1120_ACLK			97
+#define X5_BT1120_PCLK			98
 
 #endif /* _DT_BINDINGS_CLOCK_D_ROBOTICS_X5_CRM_H */
