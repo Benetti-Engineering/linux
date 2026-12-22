@@ -94,13 +94,18 @@ static int x5_pd_apb_connect(struct x5_pd *pd, bool connect)
 					X5_PD_POLL_US, X5_PD_TIMEOUT_US);
 }
 
-static int x5_pd_wait_mem_repair(struct x5_pd *pd)
+static int x5_pd_wait_mem_repair(struct x5_pd *pd, bool on)
 {
-	u32 mask = X5_MEM_REPAIR_GO | X5_MEM_REPAIR_ALL_DONE | X5_MEM_REPAIR_GPU;
+	u32 mask = X5_MEM_REPAIR_GPU;
+	u32 target;
 	u32 val;
 
+	if (on)
+		mask |= X5_MEM_REPAIR_GO | X5_MEM_REPAIR_ALL_DONE;
+	target = on ? mask : 0;
+
 	return readl_poll_timeout(pd->base + X5_MEM_REPAIR, val,
-				  (val & mask) == mask,
+				  (val & mask) == target,
 				  X5_PD_POLL_US, X5_PD_TIMEOUT_US);
 }
 
@@ -142,7 +147,7 @@ static int x5_pd_power_on(struct generic_pm_domain *genpd)
 	if (ret)
 		goto err_apb;
 
-	ret = x5_pd_wait_mem_repair(pd);
+	ret = x5_pd_wait_mem_repair(pd, true);
 	if (ret)
 		goto err_noc;
 
@@ -182,7 +187,14 @@ static int x5_pd_power_off(struct generic_pm_domain *genpd)
 	if (ret)
 		goto err_pcu;
 
-	regulator_disable(pd->supply);
+	/* Wait for the GPU memory status to clear before removing power. */
+	ret = x5_pd_wait_mem_repair(pd, false);
+	if (ret)
+		goto err_pcu;
+
+	ret = regulator_disable(pd->supply);
+	if (ret)
+		goto err_pcu;
 
 	return 0;
 
