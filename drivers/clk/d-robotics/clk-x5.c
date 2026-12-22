@@ -217,8 +217,12 @@ static void x5_crm_disable(struct x5_crm *crm, const char *name, u16 offset,
 	else if (noc_port)
 		ret = x5_noc_set_idle(crm->noc, noc_port, true);
 
-	if (ret)
-		dev_warn(crm->dev, "%s: NoC port is still busy\n", name);
+	if (ret) {
+		/* Keep the master running if its transactions did not drain. */
+		x5_noc_request(crm->noc, noc_port, false);
+		dev_warn_ratelimited(crm->dev, "%s: NoC port is still busy\n", name);
+		return;
+	}
 
 	x5_crm_update_bits(crm, offset, bit, 0);
 }
