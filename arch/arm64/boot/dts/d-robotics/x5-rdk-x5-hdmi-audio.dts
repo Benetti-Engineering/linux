@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+/*
+ * Optional wiring: I2S0 MCLK, SCLK, WS and DO also reach the SiI9022
+ * MCLK, SCK, WS and SD0 inputs. Use only with this connection fitted.
+ */
+
+#include "x5-rdk-x5.dts"
+
+&{/soc/i2c@320a0000/bridge@3b} {
+	#sound-dai-cells = <0>;
+	sil,i2s-data-lanes = <0>;
+	clocks = <&dsp_crm X5_I2S0_MCLK>;
+	clock-names = "mclk";
+};
+
+&{/sound} {
+	simple-audio-card,name = "RDK X5 HDMI";
+};
+
+&{/sound/simple-audio-card,codec} {
+	sound-dai = <&{/soc/i2c@320a0000/bridge@3b}>;
+};
+
+&codec {
+	status = "disabled";
+};
