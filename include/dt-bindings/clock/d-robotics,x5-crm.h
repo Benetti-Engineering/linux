@@ -142,4 +142,8 @@
 #define X5_BT1120_ACLK			97
 #define X5_BT1120_PCLK			98
 
+#define X5_DC8000_PIXEL_CLK		99
+#define X5_DC8000_ACLK			100
+#define X5_DC8000_PCLK			101
+
 #endif /* _DT_BINDINGS_CLOCK_D_ROBOTICS_X5_CRM_H */
