@@ -719,8 +719,12 @@ static const struct x5_gen_desc x5_hps_gens[] = {
 	       X5_HPS_GEN(0x17), .read_only = true),
 	X5_GEN(X5_BT1120_PIXEL_CLK, "bt1120_pixel_clk", x5_display_parents,
 	       X5_HPS_GEN(0x25)),
+	X5_GEN(X5_DC8000_PIXEL_CLK, "dc8000_pixel_clk", x5_display_parents,
+	       X5_HPS_GEN(0x26)),
 	X5_GEN(X5_BT1120_ACLK, "bt1120_aclk", x5_hps_parents,
 	       X5_HPS_GEN(0x28), .noc_port = X5_NOC_PORT_BT1120),
+	X5_GEN(X5_DC8000_ACLK, "dc8000_aclk", x5_hps_parents,
+	       X5_HPS_GEN(0x29), .noc_port = X5_NOC_PORT_DC8000),
 	/* The ports of the GPU only respond while its power domain is on */
 	X5_GEN(X5_GPU_GC820_CLK, "gpu_gc820_clk", x5_hps_parents,
 	       X5_HPS_GEN(0x2a), .noc_port = X5_NOC_PORT_GPU2D, .noc_nowait = true),
@@ -767,6 +771,7 @@ static const struct x5_gate_desc x5_hps_gates[] = {
 	X5_GATE(X5_HISPEED_CFG_PCLK, "hispeed_cfg_pclk", X5_TOP_APB_CLK,
 		X5_TOP_GATE, 15, .flags = CLK_IS_CRITICAL),
 
+	X5_GATE(X5_DC8000_PCLK, "dc8000_pclk", X5_TOP_APB_CLK, X5_MIX_GATE, 2),
 	X5_GATE(X5_BT1120_PCLK, "bt1120_pclk", X5_TOP_APB_CLK, X5_MIX_GATE, 4),
 	X5_GATE(X5_GPU_PCLK, "gpu_pclk", X5_TOP_APB_CLK, X5_MIX_GATE, 12),
 	X5_GATE(X5_GPU_NOC_PCLK, "gpu_noc_pclk", X5_TOP_APB_CLK,
@@ -848,7 +853,7 @@ static const struct x5_crm_desc x5_hps_crm = {
 	.num_gens = ARRAY_SIZE(x5_hps_gens),
 	.gates = x5_hps_gates,
 	.num_gates = ARRAY_SIZE(x5_hps_gates),
-	.num_clks = X5_BT1120_PCLK + 1,
+	.num_clks = X5_DC8000_PCLK + 1,
 	.reset_name = "hps-reset",
 };
 
