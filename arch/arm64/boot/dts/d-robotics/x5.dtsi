@@ -940,16 +940,24 @@
 		bt1120: display-controller@3e010000 {
 			compatible = "d-robotics,x5-bt1120";
 			reg = <0x0 0x3e010000 0x0 0x10000>,
-			      <0x0 0x3e0a0014 0x0 0x4>;
-			reg-names = "controller", "input-select";
-			interrupts = <GIC_SPI 52 IRQ_TYPE_LEVEL_HIGH>;
+			      <0x0 0x3e0a0014 0x0 0x4>,
+			      <0x0 0x3e000000 0x0 0x10000>;
+			reg-names = "controller", "input-select", "dc8000";
+			interrupts = <GIC_SPI 52 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 51 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&hps_crm X5_BT1120_PCLK>,
 				 <&hps_crm X5_BT1120_ACLK>,
-				 <&hps_crm X5_BT1120_PIXEL_CLK>;
-			clock-names = "apb", "axi", "pixel";
-			assigned-clocks = <&hps_crm X5_BT1120_ACLK>;
-			assigned-clock-rates = <600000000>;
-			resets = <&hps_crm X5_BT1120_RESET>;
+				 <&hps_crm X5_BT1120_PIXEL_CLK>,
+				 <&hps_crm X5_DC8000_PCLK>,
+				 <&hps_crm X5_DC8000_ACLK>,
+				 <&hps_crm X5_DC8000_PIXEL_CLK>;
+			clock-names = "apb", "axi", "pixel",
+				      "dc-apb", "dc-axi", "dc-pixel";
+			assigned-clocks = <&hps_crm X5_BT1120_ACLK>,
+					  <&hps_crm X5_DC8000_ACLK>;
+			assigned-clock-rates = <600000000>, <600000000>;
+			resets = <&hps_crm X5_BT1120_RESET>,
+				 <&hps_crm X5_DC8000_RESET>;
 			status = "disabled";
 		};
 
