@@ -18,29 +18,44 @@ properties:
     const: d-robotics,x5-bt1120
 
   reg:
+    minItems: 2
     items:
       - description: Scanout registers
       - description: Display subsystem input selection register
+      - description: DC8000 Nano RGB scanout registers
 
   reg-names:
+    minItems: 2
     items:
       - const: controller
       - const: input-select
+      - const: dc8000
 
   interrupts:
-    maxItems: 1
+    minItems: 1
+    items:
+      - description: BT.1120
+      - description: DC8000 Nano
 
   clocks:
-    maxItems: 3
+    minItems: 3
+    maxItems: 6
 
   clock-names:
+    minItems: 3
     items:
       - const: apb
       - const: axi
       - const: pixel
+      - const: dc-apb
+      - const: dc-axi
+      - const: dc-pixel
 
   resets:
-    maxItems: 1
+    minItems: 1
+    items:
+      - description: BT.1120
+      - description: DC8000 Nano
 
   port:
     $ref: /schemas/graph.yaml#/properties/port
@@ -55,6 +70,35 @@ required:
   - clock-names
   - resets
   - port
+
+if:
+  properties:
+    reg:
+      minItems: 3
+then:
+  properties:
+    reg-names:
+      minItems: 3
+    interrupts:
+      minItems: 2
+    clocks:
+      minItems: 6
+    clock-names:
+      minItems: 6
+    resets:
+      minItems: 2
+else:
+  properties:
+    reg-names:
+      maxItems: 2
+    interrupts:
+      maxItems: 1
+    clocks:
+      maxItems: 3
+    clock-names:
+      maxItems: 3
+    resets:
+      maxItems: 1
 
 additionalProperties: false
 
