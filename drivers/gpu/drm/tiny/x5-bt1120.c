@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* Memory-fed BT.1120 scanout on the D-Robotics X5. */
+/* DC8000 Nano and BT.1120 scanout on the D-Robotics X5. */
 
 #include <linux/clk.h>
 #include <linux/delay.h>
@@ -33,6 +33,9 @@
 
 #define X5_CTRL			0x00
 #define X5_RUN			BIT(0)
+#define X5_INPUT_DPI		BIT(3)
+#define X5_HSYNC_HIGH		BIT(5)
+#define X5_VSYNC_HIGH		BIT(6)
 #define X5_BURST		0x04
 #define X5_LINE_OFFSET		0x08
 #define X5_WORD_OFFSET		0x0c
@@ -56,6 +59,44 @@
 #define X5_IRQ_STATUS		0x54
 #define X5_FRAME_START		BIT(0)
 
+#define X5_CSC			0x58
+
+#define DC_FB_CONFIG		0x2024
+#define DC_FB_ENABLE		BIT(3)
+#define DC_FB_RGB565		3
+#define DC_FB_ARGB8888		4
+#define DC_FB_SWAP_RB		BIT(18)
+#define DC_FB_ADDRESS		0x2028
+#define DC_FB_STRIDE		0x202c
+#define DC_FB_TILE		0x2034
+#define DC_FB_ORIGIN		0x2068
+#define DC_FB_SIZE		0x206c
+#define DC_FB_ALPHA		0x2070
+#define DC_FB_BLEND		0x2078
+#define DC_BLEND_OPAQUE		0x6589
+#define DC_PANEL_CONFIG		0x20e8
+#define DC_DE_ENABLE		BIT(0)
+#define DC_CLOCK_ENABLE		BIT(8)
+#define DC_PANEL_CONTROL	0x20ec
+#define DC_VALID		BIT(0)
+#define DC_PANEL_FUNCTION	0x20f0
+#define DC_OUTPUT_ENABLE	BIT(0)
+#define DC_PANEL_WORKING	0x20f4
+#define DC_START		BIT(0)
+#define DC_HDISPLAY		0x2100
+#define DC_HSYNC		0x2104
+#define DC_VDISPLAY		0x2110
+#define DC_VSYNC		0x2114
+#define DC_PULSE		BIT(30)
+#define DC_IRQ_STATUS		0x2138
+#define DC_IRQ_ENABLE		0x213c
+#define DC_VBLANK		BIT(0)
+#define DC_DBI_CONFIG		0x2140
+#define DC_DPI_CONFIG		0x2154
+#define DC_DPI_RGB888		5
+#define DC_SOFT_RESET		0x2164
+#define DC_ALIGNMENT		64
+
 #define X5_MAX_WIDTH		1920
 #define X5_MAX_HEIGHT		1080
 
@@ -65,6 +106,10 @@ struct x5_display {
 	struct drm_crtc crtc;
 	struct drm_encoder encoder;
 	struct clk *pixel;
+	struct clk *dc_pixel;
+	void __iomem *dc;
+	void __iomem *route;
+	bool online;
 	void __iomem *regs;
 	void *pixels;
 	dma_addr_t dma;
@@ -93,9 +138,14 @@ static u32 x5_pack_pair(u32 a, u32 b)
 	return y0 | (u << 8) | (y1 << 16) | (v << 24);
 }
 
+static bool x5_rgb(const struct drm_plane_state *p)
+{
+	return p->fb && p->fb->format->format != DRM_FORMAT_YUYV;
+}
+
 static bool x5_direct(const struct drm_plane_state *p)
 {
-	return p->fb && p->fb->format->format == DRM_FORMAT_YUYV;
+	return p->fb && (to_x5(p->plane->dev)->dc || !x5_rgb(p));
 }
 
 static int x5_begin_access(struct drm_plane *plane, struct drm_plane_state *p)
@@ -126,22 +176,49 @@ static int x5_plane_check(struct drm_plane *plane, struct drm_atomic_commit *sta
 	if (p->src_x || p->src_y || p->fb->pitches[0] % 4)
 		return -EINVAL;
 
-	/*
-	 * Keep the stride unchanged across RGB console and YUYV flips.
-	 * The bus reads 64-bit words from a single contiguous DMA range.
-	 */
+	/* Both engines read one contiguous range in the 32-bit aperture. */
 	if (x5_direct(p)) {
 		struct drm_gem_dma_object *obj = drm_fb_dma_get_gem_obj(p->fb, 0);
 		u64 start = (u64)obj->dma_addr + p->fb->offsets[0];
 		u64 size = (u64)p->fb->pitches[0] * p->crtc_h;
 
-		if (!IS_ALIGNED(start, 8) || p->fb->pitches[0] != p->crtc_w * 2 ||
-		    !IS_ALIGNED(p->crtc_w, 4) || start + size > BIT_ULL(32))
+		if (start + size > BIT_ULL(32))
 			return -EINVAL;
+
+		if (x5_rgb(p)) {
+			if (!IS_ALIGNED(start, DC_ALIGNMENT) ||
+			    !IS_ALIGNED(p->fb->pitches[0], DC_ALIGNMENT) ||
+			    p->fb->pitches[0] >= BIT(17))
+				return -EINVAL;
+		} else if (!IS_ALIGNED(start, 8) || !IS_ALIGNED(p->crtc_w, 4) ||
+			   p->fb->pitches[0] != p->crtc_w * 2) {
+			return -EINVAL;
+		}
 	}
 
 	return drm_atomic_helper_check_plane_state(p, c, DRM_PLANE_NO_SCALING,
 						   DRM_PLANE_NO_SCALING, false, false);
+}
+
+static void x5_dc_update(void __iomem *dc, struct drm_plane_state *p, dma_addr_t addr)
+{
+	u32 format = p->fb->format->format;
+	u32 cfg = format == DRM_FORMAT_RGB565 ? DC_FB_RGB565 : DC_FB_ARGB8888;
+
+	if (format == DRM_FORMAT_XBGR8888 || format == DRM_FORMAT_ABGR8888)
+		cfg |= DC_FB_SWAP_RB;
+
+	/* Latch address, stride and format together at the next frame. */
+	writel(0, dc + DC_PANEL_CONTROL);
+	writel(lower_32_bits(addr), dc + DC_FB_ADDRESS);
+	writel(p->fb->pitches[0], dc + DC_FB_STRIDE);
+	writel(p->crtc_w | (p->crtc_h << 16), dc + DC_FB_SIZE);
+	writel(0, dc + DC_FB_ORIGIN);
+	writel(0, dc + DC_FB_TILE);
+	writel(0xffff, dc + DC_FB_ALPHA);
+	writel(DC_BLEND_OPAQUE, dc + DC_FB_BLEND);
+	writel(DC_FB_ENABLE | cfg, dc + DC_FB_CONFIG);
+	writel(DC_VALID, dc + DC_PANEL_CONTROL);
 }
 
 static void x5_plane_update(struct drm_plane *plane, struct drm_atomic_commit *state)
@@ -163,7 +240,10 @@ static void x5_plane_update(struct drm_plane *plane, struct drm_atomic_commit *s
 	if (x5_direct(p)) {
 		dma_addr_t addr = drm_fb_dma_get_gem_addr(p->fb, p, 0);
 
-		writel(lower_32_bits(addr), x5->regs + X5_BASE);
+		if (x5_rgb(p))
+			x5_dc_update(x5->dc, p, addr);
+		else
+			writel(lower_32_bits(addr), x5->regs + X5_BASE);
 		return;
 	}
 
@@ -217,11 +297,17 @@ static enum drm_mode_status x5_mode_valid(struct drm_crtc *crtc,
 		return MODE_BAD;
 	if (m->hdisplay % 4 || m->hsync_start - m->hdisplay < 4)
 		return MODE_BAD_HVALUE;
+	if (m->htotal >= BIT(13) || m->vtotal >= BIT(12))
+		return MODE_BAD;
 	if (target < 27000000 || target > 148500000)
 		return MODE_CLOCK_RANGE;
 
 	rate = clk_round_rate(to_x5(crtc->dev)->pixel, target);
 	if (rate <= 0 || abs(rate - target) > target / 200)
+		return MODE_NOCLOCK;
+
+	if (to_x5(crtc->dev)->dc &&
+	    clk_round_rate(to_x5(crtc->dev)->dc_pixel, target) != rate)
 		return MODE_NOCLOCK;
 
 	return MODE_OK;
@@ -231,6 +317,37 @@ static enum drm_mode_status x5_mode_valid(struct drm_crtc *crtc,
 static u32 x5_window(u32 start, u32 length)
 {
 	return start | ((start + length - 1) << 16);
+}
+
+static void x5_dc_start(struct x5_display *x5, const struct drm_display_mode *m)
+{
+	/* BT.601 studio swing, signed Q10 multipliers and integer offsets. */
+	static const s16 matrix[] = {
+		 263,  516, 100,  16,
+		-152, -298, 450, 128,
+		 450, -377, -73, 128,
+	};
+	void __iomem *dc = x5->dc;
+	unsigned int i;
+
+	/* Positive internal sync pulses, independent of the HDMI timings. */
+	writel(0, dc + DC_PANEL_CONTROL);
+	writel(DC_DPI_RGB888, dc + DC_DPI_CONFIG);
+	writel(0, dc + DC_DBI_CONFIG);
+	writel(DC_OUTPUT_ENABLE, dc + DC_PANEL_FUNCTION);
+	writel(m->hdisplay | (m->htotal << 16), dc + DC_HDISPLAY);
+	writel(m->vdisplay | (m->vtotal << 16), dc + DC_VDISPLAY);
+	writel(DC_PULSE | m->hsync_start | (m->hsync_end << 16), dc + DC_HSYNC);
+	writel(DC_PULSE | m->vsync_start | (m->vsync_end << 16), dc + DC_VSYNC);
+	writel(DC_DE_ENABLE | DC_CLOCK_ENABLE, dc + DC_PANEL_CONFIG);
+
+	for (i = 0; i < ARRAY_SIZE(matrix); i++)
+		writel((u16)matrix[i], x5->regs + X5_CSC + i * 4);
+
+	writel(X5_RUN | X5_INPUT_DPI | X5_HSYNC_HIGH | X5_VSYNC_HIGH,
+	       x5->regs + X5_CTRL);
+	writel(DC_VALID, dc + DC_PANEL_CONTROL);
+	writel(DC_START, dc + DC_PANEL_WORKING);
 }
 
 static void x5_enable(struct drm_crtc *crtc, struct drm_atomic_commit *state)
@@ -244,6 +361,18 @@ static void x5_enable(struct drm_crtc *crtc, struct drm_atomic_commit *state)
 	if (ret) {
 		drm_err(crtc->dev, "pixel clock setup failed: %d\n", ret);
 		return;
+	}
+
+	x5->online = x5->dc && x5_rgb(x5->primary.state);
+	if (x5->online) {
+		ret = clk_set_rate(x5->dc_pixel, m->clock * 1000UL);
+		if (ret || clk_get_rate(x5->dc_pixel) != clk_get_rate(x5->pixel)) {
+			drm_err(crtc->dev, "DC and BT.1120 pixel clocks must match\n");
+			return;
+		}
+		writel(readl(x5->route) | BIT(0), x5->route);
+	} else {
+		writel(readl(x5->route) & ~BIT(0), x5->route);
 	}
 
 	writel(10, r + X5_BURST);
@@ -263,14 +392,27 @@ static void x5_enable(struct drm_crtc *crtc, struct drm_atomic_commit *state)
 	writel(1, r + X5_PROGRESSIVE);
 	writel(0, r + X5_FIELD_OFFSET);
 	writel(X5_Y_FIRST, r + X5_PACKING);
-	writel(X5_RUN, r + X5_CTRL);
+	if (x5->online) {
+		/* External sync supplies the pulse widths in DPI mode. */
+		writel(1, r + X5_HSYNC);
+		writel(1, r + X5_VSYNC);
+		x5_dc_start(x5, m);
+	} else {
+		writel(X5_RUN, r + X5_CTRL);
+	}
 	drm_crtc_vblank_on(crtc);
 }
 
 static void x5_disable(struct drm_crtc *crtc, struct drm_atomic_commit *state)
 {
+	struct x5_display *x5 = to_x5(crtc->dev);
+
 	drm_crtc_vblank_off(crtc);
-	writel(0, to_x5(crtc->dev)->regs + X5_CTRL);
+	if (x5->online) {
+		writel(0, x5->dc + DC_PANEL_CONFIG);
+		writel(1, x5->dc + DC_SOFT_RESET);
+	}
+	writel(0, x5->regs + X5_CTRL);
 	/* Allow the outstanding frame read to drain before changing timing. */
 	msleep(80);
 }
@@ -292,13 +434,37 @@ static const struct drm_crtc_helper_funcs x5_crtc_helpers = {
 
 static int x5_vblank_enable(struct drm_crtc *crtc)
 {
-	writel(X5_FRAME_START, to_x5(crtc->dev)->regs + X5_IRQ_ENABLE);
+	struct x5_display *x5 = to_x5(crtc->dev);
+
+	if (x5->online) {
+		readl(x5->dc + DC_IRQ_STATUS);
+		writel(DC_VBLANK, x5->dc + DC_IRQ_ENABLE);
+	} else {
+		writel(X5_FRAME_START, x5->regs + X5_IRQ_STATUS);
+		writel(X5_FRAME_START, x5->regs + X5_IRQ_ENABLE);
+	}
 	return 0;
 }
 
 static void x5_vblank_disable(struct drm_crtc *crtc)
 {
-	writel(0, to_x5(crtc->dev)->regs + X5_IRQ_ENABLE);
+	struct x5_display *x5 = to_x5(crtc->dev);
+
+	if (x5->online)
+		writel(0, x5->dc + DC_IRQ_ENABLE);
+	else
+		writel(0, x5->regs + X5_IRQ_ENABLE);
+}
+
+static irqreturn_t x5_dc_irq(int irq, void *data)
+{
+	struct x5_display *x5 = data;
+	u32 status = readl(x5->dc + DC_IRQ_STATUS);
+
+	if (status & DC_VBLANK)
+		drm_crtc_handle_vblank(&x5->crtc);
+
+	return status ? IRQ_HANDLED : IRQ_NONE;
 }
 
 static irqreturn_t x5_irq(int irq, void *data)
@@ -327,11 +493,67 @@ static const struct drm_crtc_funcs x5_crtc_funcs = {
 	.disable_vblank = x5_vblank_disable,
 };
 
+static int x5_atomic_check(struct drm_device *drm, struct drm_atomic_commit *state)
+{
+	struct x5_display *x5 = to_x5(drm);
+	struct drm_plane_state *old, *new;
+	struct drm_crtc_state *c;
+
+	/* Changing the pixel source also changes the timing and vblank master. */
+	old = drm_atomic_get_old_plane_state(state, &x5->primary);
+	new = drm_atomic_get_new_plane_state(state, &x5->primary);
+	if (x5->dc && old && new && old->fb && new->fb && x5_rgb(old) != x5_rgb(new)) {
+		c = drm_atomic_get_crtc_state(state, &x5->crtc);
+		if (IS_ERR(c))
+			return PTR_ERR(c);
+		c->mode_changed = true;
+	}
+
+	return drm_atomic_helper_check(drm, state);
+}
+
+static struct drm_framebuffer *
+x5_fb_create(struct drm_device *drm, struct drm_file *file, const struct drm_format_info *info,
+	     const struct drm_mode_fb_cmd2 *cmd)
+{
+	if (to_x5(drm)->dc)
+		return drm_gem_fb_create(drm, file, info, cmd);
+
+	return drm_gem_fb_create_with_dirty(drm, file, info, cmd);
+}
+
 static const struct drm_mode_config_funcs x5_mode_funcs = {
-	.fb_create = drm_gem_fb_create_with_dirty,
-	.atomic_check = drm_atomic_helper_check,
+	.fb_create = x5_fb_create,
+	.atomic_check = x5_atomic_check,
 	.atomic_commit = drm_atomic_helper_commit,
 };
+
+static struct drm_gem_object *
+x5_import(struct drm_device *drm, struct dma_buf_attachment *attach, struct sg_table *sgt)
+{
+	if (to_x5(drm)->dc)
+		return drm_gem_dma_prime_import_sg_table(drm, attach, sgt);
+
+	/* Old device trees still require the software RGB converter. */
+	return drm_gem_dma_prime_import_sg_table_vmap(drm, attach, sgt);
+}
+
+static int x5_dumb_create(struct drm_file *file, struct drm_device *drm,
+			  struct drm_mode_create_dumb *args)
+{
+	u64 pitch;
+
+	if (!to_x5(drm)->dc)
+		return drm_gem_dma_dumb_create(file, drm, args);
+
+	pitch = ALIGN(DIV_ROUND_UP((u64)args->width * args->bpp, 8), DC_ALIGNMENT);
+	if (!pitch || pitch >= BIT(17))
+		return -EINVAL;
+	args->pitch = pitch;
+	args->size = pitch * args->height;
+
+	return drm_gem_dma_dumb_create_internal(file, drm, args);
+}
 
 DEFINE_DRM_GEM_FOPS(x5_fops);
 
@@ -341,13 +563,55 @@ static const struct drm_driver x5_driver = {
 	.name = "x5-bt1120",
 	.desc = "D-Robotics X5 BT.1120",
 	.major = 1,
-	DRM_GEM_DMA_DRIVER_OPS_VMAP,
+	.dumb_create = x5_dumb_create,
+	.gem_prime_import_sg_table = x5_import,
 	DRM_FBDEV_DMA_DRIVER_OPS,
 };
 
+static int x5_dc_init(struct platform_device *pdev, struct x5_display *x5)
+{
+	struct device *dev = &pdev->dev;
+	struct reset_control *rst;
+	struct clk *clk;
+	int ret;
+
+	x5->dc = devm_platform_ioremap_resource_byname(pdev, "dc8000");
+	if (IS_ERR(x5->dc))
+		return PTR_ERR(x5->dc);
+
+	clk = devm_clk_get_enabled(dev, "dc-apb");
+	if (IS_ERR(clk))
+		return PTR_ERR(clk);
+	x5->dc_pixel = devm_clk_get_enabled(dev, "dc-pixel");
+	if (IS_ERR(x5->dc_pixel))
+		return PTR_ERR(x5->dc_pixel);
+	clk = devm_clk_get_enabled(dev, "dc-axi");
+	if (IS_ERR(clk))
+		return PTR_ERR(clk);
+	rst = devm_reset_control_get_exclusive_by_index(dev, 1);
+	if (IS_ERR(rst))
+		return PTR_ERR(rst);
+	ret = reset_control_assert(rst);
+	if (ret)
+		return ret;
+	udelay(2);
+	ret = reset_control_deassert(rst);
+	if (ret)
+		return ret;
+
+	writel(0, x5->dc + DC_IRQ_ENABLE);
+	readl(x5->dc + DC_IRQ_STATUS);
+
+	return 0;
+}
+
 static int x5_probe(struct platform_device *pdev)
 {
-	static const u32 formats[] = { DRM_FORMAT_XRGB8888, DRM_FORMAT_YUYV };
+	static const u32 formats[] = {
+		DRM_FORMAT_XRGB8888, DRM_FORMAT_YUYV,
+		DRM_FORMAT_ARGB8888, DRM_FORMAT_XBGR8888, DRM_FORMAT_ABGR8888,
+		DRM_FORMAT_RGB565,
+	};
 	static const u64 modifiers[] = { DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_MOD_INVALID };
 	static const struct drm_encoder_funcs encoder_funcs = { .destroy = drm_encoder_cleanup };
 	struct device *dev = &pdev->dev;
@@ -355,8 +619,8 @@ static int x5_probe(struct platform_device *pdev)
 	struct drm_bridge *bridge;
 	struct x5_display *x5;
 	struct drm_device *drm;
-	void __iomem *route;
 	struct clk *clk;
+	unsigned int num_formats = 2;
 	int ret, irq;
 
 	bridge = devm_drm_of_get_bridge(dev, dev->of_node, 0, 0);
@@ -372,9 +636,9 @@ static int x5_probe(struct platform_device *pdev)
 	x5->regs = devm_platform_ioremap_resource(pdev, 0);
 	if (IS_ERR(x5->regs))
 		return PTR_ERR(x5->regs);
-	route = devm_platform_ioremap_resource(pdev, 1);
-	if (IS_ERR(route))
-		return PTR_ERR(route);
+	x5->route = devm_platform_ioremap_resource(pdev, 1);
+	if (IS_ERR(x5->route))
+		return PTR_ERR(x5->route);
 	irq = platform_get_irq(pdev, 0);
 	if (irq < 0)
 		return irq;
@@ -382,10 +646,17 @@ static int x5_probe(struct platform_device *pdev)
 	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32));
 	if (ret)
 		return ret;
-	x5->pixels = dmam_alloc_attrs(dev, X5_MAX_WIDTH * X5_MAX_HEIGHT * 2,
-				      &x5->dma, GFP_KERNEL, DMA_ATTR_WRITE_COMBINE);
-	if (!x5->pixels)
-		return -ENOMEM;
+	if (platform_get_resource_byname(pdev, IORESOURCE_MEM, "dc8000")) {
+		ret = x5_dc_init(pdev, x5);
+		if (ret)
+			return dev_err_probe(dev, ret, "DC8000 initialization failed\n");
+		num_formats = ARRAY_SIZE(formats);
+	} else {
+		x5->pixels = dmam_alloc_attrs(dev, X5_MAX_WIDTH * X5_MAX_HEIGHT * 2,
+					      &x5->dma, GFP_KERNEL, DMA_ATTR_WRITE_COMBINE);
+		if (!x5->pixels)
+			return -ENOMEM;
+	}
 
 	clk = devm_clk_get_enabled(dev, "apb");
 	if (IS_ERR(clk))
@@ -407,7 +678,7 @@ static int x5_probe(struct platform_device *pdev)
 	ret = reset_control_deassert(rst);
 	if (ret)
 		return ret;
-	writel(readl(route) & ~BIT(0), route);
+	writel(readl(x5->route) & ~BIT(0), x5->route);
 	writel(0, x5->regs + X5_IRQ_ENABLE);
 	writel(0xf, x5->regs + X5_IRQ_STATUS);
 
@@ -419,12 +690,13 @@ static int x5_probe(struct platform_device *pdev)
 	drm->mode_config.max_height = X5_MAX_HEIGHT;
 	drm->mode_config.preferred_depth = 24;
 	ret = drm_universal_plane_init(drm, &x5->primary, 1, &x5_plane_funcs,
-				       formats, ARRAY_SIZE(formats), modifiers,
+				       formats, num_formats, modifiers,
 				       DRM_PLANE_TYPE_PRIMARY, NULL);
 	if (ret)
 		return ret;
 	drm_plane_helper_add(&x5->primary, &x5_plane_helpers);
-	drm_plane_enable_fb_damage_clips(&x5->primary);
+	if (!x5->dc)
+		drm_plane_enable_fb_damage_clips(&x5->primary);
 	ret = drm_crtc_init_with_planes(drm, &x5->crtc, &x5->primary, NULL, &x5_crtc_funcs, NULL);
 	if (ret)
 		return ret;
@@ -442,6 +714,15 @@ static int x5_probe(struct platform_device *pdev)
 	ret = devm_request_irq(dev, irq, x5_irq, 0, dev_name(dev), x5);
 	if (ret)
 		return ret;
+
+	if (x5->dc) {
+		irq = platform_get_irq(pdev, 1);
+		if (irq < 0)
+			return irq;
+		ret = devm_request_irq(dev, irq, x5_dc_irq, 0, dev_name(dev), x5);
+		if (ret)
+			return ret;
+	}
 
 	drm_mode_config_reset(drm);
 	drm_kms_helper_poll_init(drm);
