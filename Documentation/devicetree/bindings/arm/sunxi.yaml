@@ -882,6 +882,11 @@ properties:
           - const: rervision,h3-dvk
           - const: allwinner,sun8i-h3
 
+      - description: Rongpin PRO-T507
+        items:
+          - const: rongpin,pro-t507
+          - const: allwinner,sun50i-h616
+
       - description: Sinlinx SinA31s Core Board
         items:
           - const: sinlinx,sina31s
