@@ -15,12 +15,13 @@
 #include <drm/drm_bridge.h>
 #include <drm/drm_damage_helper.h>
 #include <drm/drm_drv.h>
-#include <drm/drm_fbdev_shmem.h>
+#include <drm/drm_fb_dma_helper.h>
+#include <drm/drm_fbdev_dma.h>
 #include <drm/drm_fourcc.h>
 #include <drm/drm_framebuffer.h>
 #include <drm/drm_gem_atomic_helper.h>
 #include <drm/drm_gem_framebuffer_helper.h>
-#include <drm/drm_gem_shmem_helper.h>
+#include <drm/drm_gem_dma_helper.h>
 #include <drm/drm_managed.h>
 #include <drm/drm_modeset_helper.h>
 #include <drm/drm_panel.h>
@@ -92,6 +93,25 @@ static u32 x5_pack_pair(u32 a, u32 b)
 	return y0 | (u << 8) | (y1 << 16) | (v << 24);
 }
 
+static bool x5_direct(const struct drm_plane_state *p)
+{
+	return p->fb && p->fb->format->format == DRM_FORMAT_YUYV;
+}
+
+static int x5_begin_access(struct drm_plane *plane, struct drm_plane_state *p)
+{
+	if (x5_direct(p))
+		return 0;
+
+	return drm_gem_begin_shadow_fb_access(plane, p);
+}
+
+static void x5_end_access(struct drm_plane *plane, struct drm_plane_state *p)
+{
+	if (!x5_direct(p))
+		drm_gem_end_shadow_fb_access(plane, p);
+}
+
 static int x5_plane_check(struct drm_plane *plane, struct drm_atomic_commit *state)
 {
 	struct drm_plane_state *p = drm_atomic_get_new_plane_state(state, plane);
@@ -105,6 +125,20 @@ static int x5_plane_check(struct drm_plane *plane, struct drm_atomic_commit *sta
 		return -EINVAL;
 	if (p->src_x || p->src_y || p->fb->pitches[0] % 4)
 		return -EINVAL;
+
+	/*
+	 * Keep the stride unchanged across RGB console and YUYV flips.
+	 * The bus reads 64-bit words from a single contiguous DMA range.
+	 */
+	if (x5_direct(p)) {
+		struct drm_gem_dma_object *obj = drm_fb_dma_get_gem_obj(p->fb, 0);
+		u64 start = (u64)obj->dma_addr + p->fb->offsets[0];
+		u64 size = (u64)p->fb->pitches[0] * p->crtc_h;
+
+		if (!IS_ALIGNED(start, 8) || p->fb->pitches[0] != p->crtc_w * 2 ||
+		    !IS_ALIGNED(p->crtc_w, 4) || start + size > BIT_ULL(32))
+			return -EINVAL;
+	}
 
 	return drm_atomic_helper_check_plane_state(p, c, DRM_PLANE_NO_SCALING,
 						   DRM_PLANE_NO_SCALING, false, false);
@@ -122,6 +156,22 @@ static void x5_plane_update(struct drm_plane *plane, struct drm_atomic_commit *s
 	if (!p->visible)
 		return;
 
+	/*
+	 * Atomic helpers wait for the producer fence before updating the
+	 * plane and keep the old framebuffer pinned until vblank.
+	 */
+	if (x5_direct(p)) {
+		dma_addr_t addr = drm_fb_dma_get_gem_addr(p->fb, p, 0);
+
+		writel(lower_32_bits(addr), x5->regs + X5_BASE);
+		return;
+	}
+
+	if (drm_gem_fb_begin_cpu_access(p->fb, DMA_FROM_DEVICE)) {
+		drm_err_ratelimited(plane->dev, "Cannot read RGB framebuffer\n");
+		return;
+	}
+
 	drm_atomic_helper_damage_iter_init(&iter, drm_atomic_get_old_plane_state(state, plane), p);
 	drm_atomic_for_each_plane_damage(&iter, &clip) {
 		for (y = clip.y1; y < clip.y2; y++) {
@@ -138,11 +188,14 @@ static void x5_plane_update(struct drm_plane *plane, struct drm_atomic_commit *s
 			}
 		}
 	}
+	drm_gem_fb_end_cpu_access(p->fb, DMA_FROM_DEVICE);
 	dma_wmb();
+	writel(lower_32_bits(x5->dma), x5->regs + X5_BASE);
 }
 
 static const struct drm_plane_helper_funcs x5_plane_helpers = {
-	DRM_GEM_SHADOW_PLANE_HELPER_FUNCS,
+	.begin_fb_access = x5_begin_access,
+	.end_fb_access = x5_end_access,
 	.atomic_check = x5_plane_check,
 	.atomic_update = x5_plane_update,
 };
@@ -196,7 +249,6 @@ static void x5_enable(struct drm_crtc *crtc, struct drm_atomic_commit *state)
 	writel(10, r + X5_BURST);
 	writel(0, r + X5_LINE_OFFSET);
 	writel(0, r + X5_WORD_OFFSET);
-	writel(lower_32_bits(x5->dma), r + X5_BASE);
 	writel(m->hdisplay, r + X5_WIDTH);
 	writel(m->vdisplay, r + X5_HEIGHT);
 	writel(m->hdisplay / 4, r + X5_STRIDE);
@@ -289,13 +341,13 @@ static const struct drm_driver x5_driver = {
 	.name = "x5-bt1120",
 	.desc = "D-Robotics X5 BT.1120",
 	.major = 1,
-	DRM_GEM_SHMEM_DRIVER_OPS,
-	DRM_FBDEV_SHMEM_DRIVER_OPS,
+	DRM_GEM_DMA_DRIVER_OPS_VMAP,
+	DRM_FBDEV_DMA_DRIVER_OPS,
 };
 
 static int x5_probe(struct platform_device *pdev)
 {
-	static const u32 formats[] = { DRM_FORMAT_XRGB8888 };
+	static const u32 formats[] = { DRM_FORMAT_XRGB8888, DRM_FORMAT_YUYV };
 	static const u64 modifiers[] = { DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_MOD_INVALID };
 	static const struct drm_encoder_funcs encoder_funcs = { .destroy = drm_encoder_cleanup };
 	struct device *dev = &pdev->dev;

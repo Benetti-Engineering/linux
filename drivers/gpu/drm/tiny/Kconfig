@@ -220,7 +220,8 @@ config DRM_X5_BT1120
 	tristate "D-Robotics X5 BT.1120 display controller"
 	depends on DRM && OF && COMMON_CLK && HAS_DMA && MMU
 	depends on ARCH_D_ROBOTICS || COMPILE_TEST
-	select DRM_GEM_SHMEM_HELPER
+	select DRM_CLIENT_SELECTION
+	select DRM_GEM_DMA_HELPER
 	select DRM_KMS_HELPER
 	help
 	  Enable the memory-fed BT.1120 display output on D-Robotics X5.
