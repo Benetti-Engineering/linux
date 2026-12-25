@@ -15,8 +15,14 @@
 #define RST_GLB_UART0		3
 #define RST_GLB_UART1		4
 #define RST_GLB_UART2		5
+#define RST_GLB_I2C0		6
+#define RST_GLB_I2C1		7
+#define RST_GLB_SPI0		8
 
 /* MM_GLB: resets of the multimedia domain */
 #define RST_MM_UART0		0
+#define RST_MM_I2C0		1
+#define RST_MM_I2C1		2
+#define RST_MM_SPI		3
 
 #endif
