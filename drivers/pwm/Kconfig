@@ -230,6 +230,17 @@ config PWM_CROS_EC
 	  PWM driver for exposing a PWM attached to the ChromeOS Embedded
 	  Controller.
 
+config PWM_D_ROBOTICS_X5
+	tristate "D-Robotics X5 PWM support"
+	depends on ARCH_D_ROBOTICS || COMPILE_TEST
+	depends on HAS_IOMEM
+	help
+	  Generic PWM framework driver for the PWM controllers of the
+	  D-Robotics X5 SoC.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called pwm-x5.
+
 config PWM_DWC_CORE
 	tristate
 	depends on HAS_IOMEM

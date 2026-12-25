@@ -3005,6 +3005,7 @@ F:	drivers/gpu/drm/tiny/x5-bt1120.c
 F:	drivers/net/ethernet/stmicro/stmmac/dwmac-d-robotics.c
 F:	drivers/pinctrl/pinctrl-x5.c
 F:	drivers/pmdomain/d-robotics/
+F:	drivers/pwm/pwm-x5.c
 F:	drivers/reset/reset-x5.c
 F:	include/dt-bindings/*/d-robotics,x5-*.h
 F:	include/linux/soc/d-robotics/
