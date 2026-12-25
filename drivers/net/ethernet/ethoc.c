@@ -190,7 +190,6 @@ MODULE_PARM_DESC(buffer_size, "DMA buffer allocation size");
  * @msg_enable:	device state flags
  * @lock:	device lock
  * @mdio:	MDIO bus for PHY access
- * @clk:	clock
  * @phy_id:	address of attached PHY
  * @old_link:	previous link info
  * @old_duplex: previous duplex info
@@ -217,7 +216,6 @@ struct ethoc {
 	spinlock_t lock;
 
 	struct mii_bus *mdio;
-	struct clk *clk;
 	s8 phy_id;
 
 	int old_link;
@@ -1143,6 +1141,14 @@ static int ethoc_probe(struct platform_device *pdev)
 		goto free;
 	}
 
+	/* Allow the platform setup code to adjust MII management bus clock. */
+	if (!eth_clkfreq) {
+		struct clk *clk = devm_clk_get_enabled(&pdev->dev, NULL);
+
+		if (!IS_ERR(clk))
+			eth_clkfreq = clk_get_rate(clk);
+	}
+
 	/* Allow the platform setup code to pass in a MAC address. */
 	if (pdata) {
 		eth_hw_addr_set(netdev, pdata->hwaddr);
@@ -1170,16 +1176,6 @@ static int ethoc_probe(struct platform_device *pdev)
 
 	ethoc_do_set_mac_address(netdev);
 
-	/* Allow the platform setup code to adjust MII management bus clock. */
-	if (!eth_clkfreq) {
-		struct clk *clk = devm_clk_get(&pdev->dev, NULL);
-
-		if (!IS_ERR(clk)) {
-			priv->clk = clk;
-			clk_prepare_enable(clk);
-			eth_clkfreq = clk_get_rate(clk);
-		}
-	}
 	if (eth_clkfreq) {
 		u32 clkdiv = MIIMODER_CLKDIV(eth_clkfreq / 2500000 + 1);
 
@@ -1195,7 +1191,7 @@ static int ethoc_probe(struct platform_device *pdev)
 	priv->mdio = mdiobus_alloc();
 	if (!priv->mdio) {
 		ret = -ENOMEM;
-		goto free2;
+		goto free;
 	}
 
 	priv->mdio->name = "ethoc-mdio";
@@ -1243,8 +1239,6 @@ error:
 	mdiobus_unregister(priv->mdio);
 free3:
 	mdiobus_free(priv->mdio);
-free2:
-	clk_disable_unprepare(priv->clk);
 free:
 	free_netdev(netdev);
 out:
@@ -1268,7 +1262,6 @@ static void ethoc_remove(struct platform_device *pdev)
 			mdiobus_unregister(priv->mdio);
 			mdiobus_free(priv->mdio);
 		}
-		clk_disable_unprepare(priv->clk);
 		unregister_netdev(netdev);
 		free_netdev(netdev);
 	}
