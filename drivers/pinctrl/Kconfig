@@ -179,6 +179,18 @@ config PINCTRL_AW9523
 
 	  Say yes to enable pinctrl and GPIO support for the AW9523(B).
 
+config PINCTRL_BL808
+	tristate "Bouffalo Lab BL808 pinctrl and GPIO driver"
+	depends on ARCH_BOUFFALOLAB || COMPILE_TEST
+	depends on OF && HAS_IOMEM
+	default ARCH_BOUFFALOLAB
+	select PINMUX
+	select GENERIC_PINCONF
+	select GPIOLIB
+	select GPIOLIB_IRQCHIP
+	help
+	  Pinctrl and GPIO driver for Bouffalo Lab BL808 SoC.
+
 config PINCTRL_BM1880
 	bool "Bitmain BM1880 Pinctrl driver"
 	depends on OF && (ARCH_BITMAIN || COMPILE_TEST)
