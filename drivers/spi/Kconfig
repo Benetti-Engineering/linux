@@ -288,6 +288,17 @@ config SPI_BCMBCA_HSSPI
 	  that adds the capability to allow the driver to control chip select
 	  explicitly.
 
+config SPI_BL808
+	tristate "Bouffalo Lab BL808 SPI controller"
+	depends on ARCH_BOUFFALOLAB || COMPILE_TEST
+	depends on COMMON_CLK && HAS_IOMEM
+	help
+	  This enables support for the SPI controllers of Bouffalo Lab BL808
+	  SoC in host mode.
+
+	  This driver can also be built as a module. If so, the module will be
+	  called spi-bl808.
+
 config SPI_BITBANG
 	tristate "Utilities for Bitbanging SPI host controllers"
 	help
