@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+
+#include <dt-bindings/pinctrl/rockchip.h>
+
+&pinctrl {
+	/omit-if-no-ref/
+	pcfg_pull_up: pcfg-pull-up {
+		bias-pull-up;
+	};
+
+	/omit-if-no-ref/
+	pcfg_pull_down: pcfg-pull-down {
+		bias-pull-down;
+	};
+
+	/omit-if-no-ref/
+	pcfg_pull_none: pcfg-pull-none {
+		bias-disable;
+	};
+
+	/omit-if-no-ref/
+	pcfg_pull_none_smt: pcfg-pull-none-smt {
+		bias-disable;
+		input-schmitt-enable;
+	};
+
+	/* The drive strength is in quarters of a level */
+	/omit-if-no-ref/
+	pcfg_pull_none_drv_3_75: pcfg-pull-none-drv-3-75 {
+		bias-disable;
+		drive-strength = <15>;
+	};
+
+	/omit-if-no-ref/
+	pcfg_pull_up_drv_2_75: pcfg-pull-up-drv-2-75 {
+		bias-pull-up;
+		drive-strength = <11>;
+	};
+
+	eth {
+		/omit-if-no-ref/
+		ethm0_miim: ethm0-miim {
+			rockchip,pins =
+				/* mdc */
+				<6 RK_PC0 2 &pcfg_pull_none_drv_3_75>,
+				/* mdio */
+				<6 RK_PB7 2 &pcfg_pull_none_drv_3_75>;
+		};
+
+		/omit-if-no-ref/
+		ethm0_rgmii: ethm0-rgmii {
+			rockchip,pins =
+				/* txd0 */
+				<6 RK_PA7 2 &pcfg_pull_none_drv_3_75>,
+				/* txd1 */
+				<6 RK_PB0 2 &pcfg_pull_none_drv_3_75>,
+				/* txd2 */
+				<6 RK_PA5 2 &pcfg_pull_none_drv_3_75>,
+				/* txd3 */
+				<6 RK_PA6 2 &pcfg_pull_none_drv_3_75>,
+				/* txctl */
+				<6 RK_PB1 2 &pcfg_pull_none>,
+				/* txclk */
+				<6 RK_PC2 2 &pcfg_pull_none_drv_3_75>,
+				/* rxd0 */
+				<6 RK_PB2 2 &pcfg_pull_none>,
+				/* rxd1 */
+				<6 RK_PB3 2 &pcfg_pull_none>,
+				/* rxd2 */
+				<6 RK_PA3 2 &pcfg_pull_none>,
+				/* rxd3 */
+				<6 RK_PA4 2 &pcfg_pull_none>,
+				/* rxctl */
+				<6 RK_PB5 2 &pcfg_pull_none>,
+				/* rxclk */
+				<6 RK_PC3 2 &pcfg_pull_none>;
+		};
+
+		/omit-if-no-ref/
+		ethm0_clk25m_out: ethm0-clk25m-out {
+			rockchip,pins =
+				/* clk_25m */
+				<6 RK_PC1 2 &pcfg_pull_none_drv_3_75>;
+		};
+	};
+
+	i2c0 {
+		/omit-if-no-ref/
+		i2c0m0_xfer: i2c0m0-xfer {
+			rockchip,pins =
+				/* scl */
+				<0 RK_PC2 4 &pcfg_pull_none_smt>,
+				/* sda */
+				<0 RK_PC3 4 &pcfg_pull_none_smt>;
+		};
+	};
+
+	i2c2 {
+		/omit-if-no-ref/
+		i2c2m0_xfer: i2c2m0-xfer {
+			rockchip,pins =
+				/* scl */
+				<0 RK_PD0 1 &pcfg_pull_none_smt>,
+				/* sda */
+				<0 RK_PD1 1 &pcfg_pull_none_smt>;
+		};
+	};
+
+	i2c3 {
+		/omit-if-no-ref/
+		i2c3m1_xfer: i2c3m1-xfer {
+			rockchip,pins =
+				/* scl */
+				<4 RK_PA4 6 &pcfg_pull_none_smt>,
+				/* sda */
+				<4 RK_PA5 6 &pcfg_pull_none_smt>;
+		};
+	};
+
+	sdmmc0 {
+		/omit-if-no-ref/
+		sdmmc0_bus4: sdmmc0-bus4 {
+			rockchip,pins =
+				/* d0 */
+				<2 RK_PA0 1 &pcfg_pull_up_drv_2_75>,
+				/* d1 */
+				<2 RK_PA1 1 &pcfg_pull_up_drv_2_75>,
+				/* d2 */
+				<2 RK_PA2 1 &pcfg_pull_up_drv_2_75>,
+				/* d3 */
+				<2 RK_PA3 1 &pcfg_pull_up_drv_2_75>;
+		};
+
+		/omit-if-no-ref/
+		sdmmc0_clk: sdmmc0-clk {
+			rockchip,pins =
+				/* clk */
+				<2 RK_PA4 1 &pcfg_pull_up_drv_2_75>;
+		};
+
+		/omit-if-no-ref/
+		sdmmc0_cmd: sdmmc0-cmd {
+			rockchip,pins =
+				/* cmd */
+				<2 RK_PA5 1 &pcfg_pull_up_drv_2_75>;
+		};
+
+		/omit-if-no-ref/
+		sdmmc0_det: sdmmc0-det {
+			rockchip,pins =
+				/* detn */
+				<0 RK_PA5 1 &pcfg_pull_up>;
+		};
+	};
+
+	sdmmc1 {
+		/omit-if-no-ref/
+		sdmmc1_bus4: sdmmc1-bus4 {
+			rockchip,pins =
+				/* d0 */
+				<3 RK_PA2 1 &pcfg_pull_up>,
+				/* d1 */
+				<3 RK_PA3 1 &pcfg_pull_up>,
+				/* d2 */
+				<3 RK_PA4 1 &pcfg_pull_up>,
+				/* d3 */
+				<3 RK_PA5 1 &pcfg_pull_up>;
+		};
+
+		/omit-if-no-ref/
+		sdmmc1_clk: sdmmc1-clk {
+			rockchip,pins =
+				/* clk */
+				<3 RK_PA0 1 &pcfg_pull_none>;
+		};
+
+		/omit-if-no-ref/
+		sdmmc1_cmd: sdmmc1-cmd {
+			rockchip,pins =
+				/* cmd */
+				<3 RK_PA1 1 &pcfg_pull_up>;
+		};
+	};
+
+	uart0 {
+		/omit-if-no-ref/
+		uart0m2_xfer: uart0m2-xfer {
+			rockchip,pins =
+				/* rx */
+				<0 RK_PB4 1 &pcfg_pull_up>,
+				/* tx */
+				<0 RK_PB3 1 &pcfg_pull_up>;
+		};
+	};
+
+	uart2 {
+		/omit-if-no-ref/
+		uart2m0_xfer: uart2m0-xfer {
+			rockchip,pins =
+				/* rx */
+				<3 RK_PB0 4 &pcfg_pull_up>,
+				/* tx */
+				<3 RK_PB1 4 &pcfg_pull_up>;
+		};
+
+		/omit-if-no-ref/
+		uart2m0_ctsn: uart2m0-ctsn {
+			rockchip,pins =
+				/* ctsn */
+				<3 RK_PA7 4 &pcfg_pull_none>;
+		};
+
+		/omit-if-no-ref/
+		uart2m0_rtsn: uart2m0-rtsn {
+			rockchip,pins =
+				/* rtsn */
+				<3 RK_PA6 4 &pcfg_pull_none>;
+		};
+	};
+
+	uart6 {
+		/omit-if-no-ref/
+		uart6m0_xfer: uart6m0-xfer {
+			rockchip,pins =
+				/* rx */
+				<5 RK_PB1 8 &pcfg_pull_up>,
+				/* tx */
+				<5 RK_PB0 8 &pcfg_pull_up>;
+		};
+	};
+};
