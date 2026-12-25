@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/riscv/bouffalolab.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Bouffalo Lab SoC-based boards
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  Bouffalo Lab SoC-based boards
+
+properties:
+  $nodename:
+    const: '/'
+  compatible:
+    oneOf:
+      - items:
+          - enum:
+              - pine64,ox64
+          - const: bflb,bl808
+
+additionalProperties: true
+
+...
