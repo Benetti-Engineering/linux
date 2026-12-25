@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/regulator/d-robotics,hpu3501.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: D-Robotics HPU3501 PMIC
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The HPU3501 is a PMIC on I2C with five buck converters and three LDOs,
+  used with the D-Robotics X5 SoC.
+
+properties:
+  compatible:
+    const: d-robotics,hpu3501
+
+  reg:
+    maxItems: 1
+
+  regulators:
+    type: object
+    additionalProperties: false
+
+    patternProperties:
+      "^(buck[1-5]|ldo[1-3])$":
+        type: object
+        $ref: regulator.yaml#
+        unevaluatedProperties: false
+
+required:
+  - compatible
+  - reg
+  - regulators
+
+additionalProperties: false
+
+examples:
+  - |
+    i2c {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        pmic@1c {
+            compatible = "d-robotics,hpu3501";
+            reg = <0x1c>;
+
+            regulators {
+                buck3 {
+                    regulator-name = "vdd08_cpu";
+                    regulator-min-microvolt = <600000>;
+                    regulator-max-microvolt = <1000000>;
+                    regulator-ramp-delay = <2000>;
+                    regulator-always-on;
+                    regulator-boot-on;
+                };
+            };
+        };
+    };
