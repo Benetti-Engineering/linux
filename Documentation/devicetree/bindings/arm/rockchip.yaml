@@ -852,6 +852,11 @@ properties:
           - const: luckfox,core3576
           - const: rockchip,rk3576
 
+      - description: Luckfox Aura
+        items:
+          - const: luckfox,aura
+          - const: rockchip,rv1126b
+
       - description: Lunzn FastRhino R66S / R68S
         items:
           - enum:
