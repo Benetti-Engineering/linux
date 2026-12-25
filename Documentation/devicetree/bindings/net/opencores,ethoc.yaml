@@ -9,12 +9,11 @@ title: OpenCores 10/100 Mbps Ethernet MAC
 maintainers:
   - Giulio Benetti <giulio.benetti@benettiengineering.com>
 
-allOf:
-  - $ref: ethernet-controller.yaml#
-
 properties:
   compatible:
-    const: opencores,ethoc
+    enum:
+      - bflb,bl808-emac
+      - opencores,ethoc
 
   reg:
     minItems: 1
@@ -28,6 +27,9 @@ properties:
   clocks:
     maxItems: 1
 
+  resets:
+    maxItems: 1
+
   big-endian: true
 
   native-endian: true
@@ -36,6 +38,32 @@ required:
   - compatible
   - reg
   - interrupts
+
+allOf:
+  - $ref: ethernet-controller.yaml#
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: bflb,bl808-emac
+    then:
+      properties:
+        reg:
+          maxItems: 1
+
+        big-endian: false
+
+        native-endian: false
+
+        phy-mode:
+          const: rmii
+      required:
+        - clocks
+        - resets
+        - phy-mode
+    else:
+      properties:
+        resets: false
 
 unevaluatedProperties: false
 
@@ -47,4 +75,17 @@ examples:
         interrupts = <1>;
         local-mac-address = [00 50 c2 13 6f 00];
         clocks = <&osc>;
+    };
+
+  - |
+    #include <dt-bindings/clock/bflb,bl808-clk.h>
+    #include <dt-bindings/reset/bflb,bl808-reset.h>
+
+    ethernet@20070000 {
+        compatible = "bflb,bl808-emac";
+        reg = <0x20070000 0x1000>;
+        interrupts = <24>;
+        clocks = <&glb CLK_GLB_EMAC_AHB>;
+        resets = <&glb RST_GLB_EMAC>;
+        phy-mode = "rmii";
     };
