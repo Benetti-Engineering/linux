@@ -85,6 +85,7 @@ properties:
               - rockchip,rv1106-uart
               - rockchip,rv1108-uart
               - rockchip,rv1126-uart
+              - rockchip,rv1126b-uart
               - sophgo,sg2044-uart
               - starfive,jh7100-hsuart
               - starfive,jh7100-uart
