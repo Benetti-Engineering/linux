@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/soc/bouffalolab/bflb,bl808-glb.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Bouffalo Lab BL808 global register block
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description: |
+  This block holds the clocks and the resets of the peripherals in the MCU domain
+  of BL808, together with its pin controller and its interrupt controller.
+
+  The clocks and the resets are listed in:
+    include/dt-bindings/clock/bflb,bl808-clk.h
+    include/dt-bindings/reset/bflb,bl808-reset.h
+
+properties:
+  compatible:
+    items:
+      - const: bflb,bl808-glb
+      - const: simple-mfd
+
+  reg:
+    maxItems: 1
+
+  ranges: true
+
+  clocks:
+    items:
+      - description: crystal oscillator
+
+  '#address-cells':
+    const: 1
+
+  '#size-cells':
+    const: 1
+
+  '#clock-cells':
+    const: 1
+
+  '#reset-cells':
+    const: 1
+
+patternProperties:
+  '^interrupt-controller@[0-9a-f]+$':
+    $ref: /schemas/interrupt-controller/bflb,bl808-mcu-intc.yaml#
+
+  '^pinctrl@[0-9a-f]+$':
+    $ref: /schemas/pinctrl/bflb,bl808-pinctrl.yaml#
+
+required:
+  - compatible
+  - reg
+  - ranges
+  - clocks
+  - '#address-cells'
+  - '#size-cells'
+  - '#clock-cells'
+  - '#reset-cells'
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    system-controller@20000000 {
+        compatible = "bflb,bl808-glb", "simple-mfd";
+        reg = <0x20000000 0x1000>;
+        ranges = <0x0 0x20000000 0x1000>;
+        clocks = <&xtal>;
+        #address-cells = <1>;
+        #size-cells = <1>;
+        #clock-cells = <1>;
+        #reset-cells = <1>;
+
+        mcu_intc: interrupt-controller@50 {
+            compatible = "bflb,bl808-mcu-intc";
+            reg = <0x50 0x18>;
+            interrupts = <81 IRQ_TYPE_LEVEL_HIGH>;
+            interrupt-controller;
+            #interrupt-cells = <1>;
+        };
+
+        pinctrl: pinctrl@8c4 {
+            compatible = "bflb,bl808-pinctrl";
+            reg = <0x8c4 0xb8>;
+            interrupt-parent = <&mcu_intc>;
+            interrupts = <44>;
+            gpio-controller;
+            #gpio-cells = <2>;
+            gpio-ranges = <&pinctrl 0 0 46>;
+            interrupt-controller;
+            #interrupt-cells = <2>;
+        };
+    };
