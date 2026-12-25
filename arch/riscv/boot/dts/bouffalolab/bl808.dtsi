@@ -112,6 +112,42 @@
 			status = "disabled";
 		};
 
+		spi0: spi@2000a200 {
+			compatible = "bflb,bl808-spi";
+			reg = <0x2000a200 0x100>;
+			interrupt-parent = <&mcu_intc>;
+			interrupts = <27>;
+			clocks = <&glb CLK_GLB_SPI0>;
+			resets = <&glb RST_GLB_SPI0>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c0: i2c@2000a300 {
+			compatible = "bflb,bl808-i2c";
+			reg = <0x2000a300 0x100>;
+			interrupt-parent = <&mcu_intc>;
+			interrupts = <32>;
+			clocks = <&glb CLK_GLB_I2C0>;
+			resets = <&glb RST_GLB_I2C0>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c1: i2c@2000a900 {
+			compatible = "bflb,bl808-i2c";
+			reg = <0x2000a900 0x100>;
+			interrupt-parent = <&mcu_intc>;
+			interrupts = <39>;
+			clocks = <&glb CLK_GLB_I2C1>;
+			resets = <&glb RST_GLB_I2C1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
 		uart2: serial@2000aa00 {
 			compatible = "bflb,bl808-uart";
 			reg = <0x2000aa00 0x100>;
@@ -119,6 +155,15 @@
 			interrupts = <30>;
 			clocks = <&glb CLK_GLB_UART2>;
 			resets = <&glb RST_GLB_UART2>;
+			status = "disabled";
+		};
+
+		sflash: spi@2000b000 {
+			compatible = "bflb,bl808-sflash";
+			reg = <0x2000b000 0x1000>;
+			clocks = <&glb CLK_GLB_SFLASH>;
+			#address-cells = <1>;
+			#size-cells = <0>;
 			status = "disabled";
 		};
 
@@ -174,12 +219,45 @@
 			status = "disabled";
 		};
 
+		i2c2: i2c@30003000 {
+			compatible = "bflb,bl808-i2c";
+			reg = <0x30003000 0x1000>;
+			interrupts = <21 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&mm_glb CLK_MM_I2C0>;
+			resets = <&mm_glb RST_MM_I2C0>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
+		i2c3: i2c@30004000 {
+			compatible = "bflb,bl808-i2c";
+			reg = <0x30004000 0x1000>;
+			interrupts = <22 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&mm_glb CLK_MM_I2C1>;
+			resets = <&mm_glb RST_MM_I2C1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
 		mm_glb: clock-controller@30007000 {
 			compatible = "bflb,bl808-mm-glb";
 			reg = <0x30007000 0x1000>;
 			clocks = <&xtal>;
 			#clock-cells = <1>;
 			#reset-cells = <1>;
+		};
+
+		spi1: spi@30008000 {
+			compatible = "bflb,bl808-spi";
+			reg = <0x30008000 0x1000>;
+			interrupts = <23 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&mm_glb CLK_MM_SPI>;
+			resets = <&mm_glb RST_MM_SPI>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
 		};
 
 		plic: interrupt-controller@e0000000 {
