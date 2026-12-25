@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/clock/bflb,bl808-mm-glb.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Bouffalo Lab BL808 multimedia domain clock and reset controller
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description: |
+  Clocks and resets of the peripherals in the multimedia domain of BL808, where
+  its 64-bit core is.
+
+  The clocks and the resets are listed in:
+    include/dt-bindings/clock/bflb,bl808-clk.h
+    include/dt-bindings/reset/bflb,bl808-reset.h
+
+properties:
+  compatible:
+    const: bflb,bl808-mm-glb
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: crystal oscillator
+
+  '#clock-cells':
+    const: 1
+
+  '#reset-cells':
+    const: 1
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - '#clock-cells'
+  - '#reset-cells'
+
+additionalProperties: false
+
+examples:
+  - |
+    clock-controller@30007000 {
+        compatible = "bflb,bl808-mm-glb";
+        reg = <0x30007000 0x1000>;
+        clocks = <&xtal>;
+        #clock-cells = <1>;
+        #reset-cells = <1>;
+    };

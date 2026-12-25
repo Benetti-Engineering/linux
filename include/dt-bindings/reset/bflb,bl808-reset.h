@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause */
+/*
+ * Bouffalo Lab BL808 reset IDs
+ *
+ * Copyright (C) 2026 Giulio Benetti <giulio.benetti@benettiengineering.com>
+ */
+
+#ifndef _DT_BINDINGS_RESET_BFLB_BL808_RESET_H
+#define _DT_BINDINGS_RESET_BFLB_BL808_RESET_H
+
+/* GLB: resets of the MCU domain */
+#define RST_GLB_SDH		0
+
+/* MM_GLB: resets of the multimedia domain */
+#define RST_MM_UART0		0
+
+#endif
