@@ -1,0 +1,319 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Bouffalo Lab BL808 clock and reset controllers
+ *
+ * There is one for each power domain: GLB for the MCU domain and MM_GLB for the
+ * multimedia one, where the 64-bit D0 core lives. The PLLs are set up by the
+ * bootloader and never change.
+ *
+ * Copyright (C) 2026 Giulio Benetti <giulio.benetti@benettiengineering.com>
+ */
+
+#include <linux/bits.h>
+#include <linux/clk-provider.h>
+#include <linux/delay.h>
+#include <linux/err.h>
+#include <linux/io.h>
+#include <linux/mod_devicetable.h>
+#include <linux/platform_device.h>
+#include <linux/property.h>
+#include <linux/reset-controller.h>
+#include <linux/spinlock.h>
+
+#include <dt-bindings/clock/bflb,bl808-clk.h>
+#include <dt-bindings/reset/bflb,bl808-reset.h>
+
+#define GLB_SDH_CFG0			0x430
+#define  GLB_SDH_CLK_EN			13
+#define  GLB_SDH_CLK_SEL_CPUPLL		BIT(12)
+#define  GLB_SDH_CLK_DIV		9
+#define GLB_SWRST_CFG0			0x540
+#define GLB_CGEN_CFG2			0x588
+#define  GLB_CGEN_SDH			22
+
+#define MM_GLB_CLK_CTRL_CPU		0x00
+#define  MM_GLB_XCLK_SEL		10
+#define  MM_GLB_UART_CLK_SEL		GENMASK(5, 4)
+#define  MM_GLB_UART_CLK_SEL_XCLK	BIT(5)
+#define MM_GLB_CLK_CTRL_PERI		0x10
+#define  MM_GLB_UART0_CLK_DIV		17
+#define  MM_GLB_UART0_CLK_EN		16
+#define MM_GLB_SW_RESET_MM_PERI		0x44
+
+struct bl808_reset_map {
+	u16 reg;
+	u16 bit;
+};
+
+struct bl808_clk;
+
+struct bl808_clk_desc {
+	int (*init)(struct device *dev, struct bl808_clk *priv);
+	unsigned int num_clks;
+	const struct bl808_reset_map *resets;
+	unsigned int num_resets;
+};
+
+struct bl808_clk {
+	void __iomem *base;
+	/* Protects the registers, as clocks and resets share some of them */
+	spinlock_t lock;
+	const struct bl808_reset_map *resets;
+	struct reset_controller_dev rcdev;
+	struct clk_hw_onecell_data hws;
+};
+
+static int bl808_glb_init(struct device *dev, struct bl808_clk *priv)
+{
+	struct clk_hw **hws = priv->hws.hws;
+	struct clk_hw *div;
+	u32 val;
+
+	/* 40 MHz * 24 = 960 MHz */
+	hws[CLK_GLB_WIFIPLL] =
+		devm_clk_hw_register_fixed_factor_index(dev, "wifipll", 0, 0, 24, 1);
+	if (IS_ERR(hws[CLK_GLB_WIFIPLL]))
+		return PTR_ERR(hws[CLK_GLB_WIFIPLL]);
+
+	hws[CLK_GLB_WIFIPLL_DIV10] =
+		devm_clk_hw_register_fixed_factor_parent_hw(dev, "wifipll_div10",
+							    hws[CLK_GLB_WIFIPLL],
+							    0, 1, 10);
+	if (IS_ERR(hws[CLK_GLB_WIFIPLL_DIV10]))
+		return PTR_ERR(hws[CLK_GLB_WIFIPLL_DIV10]);
+
+	/* The other parent is CPUPLL, that belongs to the CPU: don't use it */
+	val = readl(priv->base + GLB_SDH_CFG0);
+	if (val & GLB_SDH_CLK_SEL_CPUPLL) {
+		val &= ~BIT(GLB_SDH_CLK_EN);
+		writel(val, priv->base + GLB_SDH_CFG0);
+		writel(val & ~GLB_SDH_CLK_SEL_CPUPLL, priv->base + GLB_SDH_CFG0);
+	}
+
+	div = devm_clk_hw_register_divider_parent_hw(dev, "sdh_div",
+						     hws[CLK_GLB_WIFIPLL_DIV10],
+						     CLK_SET_RATE_GATE,
+						     priv->base + GLB_SDH_CFG0,
+						     GLB_SDH_CLK_DIV, 3, 0,
+						     &priv->lock);
+	if (IS_ERR(div))
+		return PTR_ERR(div);
+
+	hws[CLK_GLB_SDH] =
+		devm_clk_hw_register_gate_parent_hw(dev, "sdh", div,
+						    CLK_SET_RATE_PARENT,
+						    priv->base + GLB_SDH_CFG0,
+						    GLB_SDH_CLK_EN, 0,
+						    &priv->lock);
+	if (IS_ERR(hws[CLK_GLB_SDH]))
+		return PTR_ERR(hws[CLK_GLB_SDH]);
+
+	/* The bus clock tree is not described, so the rate of this is unknown */
+	hws[CLK_GLB_SDH_AHB] =
+		devm_clk_hw_register_gate(dev, "sdh_ahb", NULL, 0,
+					  priv->base + GLB_CGEN_CFG2,
+					  GLB_CGEN_SDH, 0, &priv->lock);
+
+	return PTR_ERR_OR_ZERO(hws[CLK_GLB_SDH_AHB]);
+}
+
+static const struct bl808_reset_map bl808_glb_resets[] = {
+	[RST_GLB_SDH]	= { GLB_SWRST_CFG0, 22 },
+};
+
+static const struct bl808_clk_desc bl808_glb_desc = {
+	.init		= bl808_glb_init,
+	.num_clks	= CLK_GLB_SDH_AHB + 1,
+	.resets		= bl808_glb_resets,
+	.num_resets	= ARRAY_SIZE(bl808_glb_resets),
+};
+
+static int bl808_mm_glb_init(struct device *dev, struct bl808_clk *priv)
+{
+	struct clk_parent_data xclk_parents[2] = {
+		[1] = { .index = 0 },
+	};
+	struct clk_hw **hws = priv->hws.hws;
+	struct clk_hw *div, *rc32m;
+	u32 val;
+
+	rc32m = devm_clk_hw_register_fixed_rate(dev, "rc32m", NULL, 0, 32000000);
+	if (IS_ERR(rc32m))
+		return PTR_ERR(rc32m);
+	xclk_parents[0].hw = rc32m;
+
+	hws[CLK_MM_XCLK] =
+		devm_clk_hw_register_mux_parent_data_table(dev, "mm_xclk",
+							   xclk_parents,
+							   ARRAY_SIZE(xclk_parents),
+							   CLK_SET_RATE_NO_REPARENT,
+							   priv->base + MM_GLB_CLK_CTRL_CPU,
+							   MM_GLB_XCLK_SEL, 1, 0,
+							   NULL, &priv->lock);
+	if (IS_ERR(hws[CLK_MM_XCLK]))
+		return PTR_ERR(hws[CLK_MM_XCLK]);
+
+	/* The other parents depend on PLLs and are not good for baud rates */
+	val = readl(priv->base + MM_GLB_CLK_CTRL_CPU);
+	if ((val & MM_GLB_UART_CLK_SEL) != MM_GLB_UART_CLK_SEL_XCLK) {
+		val &= ~MM_GLB_UART_CLK_SEL;
+		val |= MM_GLB_UART_CLK_SEL_XCLK;
+		writel(val, priv->base + MM_GLB_CLK_CTRL_CPU);
+	}
+
+	hws[CLK_MM_UART] =
+		devm_clk_hw_register_fixed_factor_parent_hw(dev, "mm_uart",
+							    hws[CLK_MM_XCLK],
+							    0, 1, 1);
+	if (IS_ERR(hws[CLK_MM_UART]))
+		return PTR_ERR(hws[CLK_MM_UART]);
+
+	div = devm_clk_hw_register_divider_parent_hw(dev, "mm_uart0_div",
+						     hws[CLK_MM_UART],
+						     CLK_SET_RATE_GATE,
+						     priv->base + MM_GLB_CLK_CTRL_PERI,
+						     MM_GLB_UART0_CLK_DIV, 3, 0,
+						     &priv->lock);
+	if (IS_ERR(div))
+		return PTR_ERR(div);
+
+	hws[CLK_MM_UART0] =
+		devm_clk_hw_register_gate_parent_hw(dev, "mm_uart0", div,
+						    CLK_SET_RATE_PARENT,
+						    priv->base + MM_GLB_CLK_CTRL_PERI,
+						    MM_GLB_UART0_CLK_EN, 0,
+						    &priv->lock);
+
+	return PTR_ERR_OR_ZERO(hws[CLK_MM_UART0]);
+}
+
+static const struct bl808_reset_map bl808_mm_glb_resets[] = {
+	[RST_MM_UART0]	= { MM_GLB_SW_RESET_MM_PERI, 2 },
+};
+
+static const struct bl808_clk_desc bl808_mm_glb_desc = {
+	.init		= bl808_mm_glb_init,
+	.num_clks	= CLK_MM_UART0 + 1,
+	.resets		= bl808_mm_glb_resets,
+	.num_resets	= ARRAY_SIZE(bl808_mm_glb_resets),
+};
+
+static int bl808_reset_update(struct reset_controller_dev *rcdev,
+			      unsigned long id, bool assert)
+{
+	struct bl808_clk *priv = container_of(rcdev, struct bl808_clk, rcdev);
+	const struct bl808_reset_map *map = &priv->resets[id];
+	u32 val;
+
+	guard(spinlock_irqsave)(&priv->lock);
+
+	val = readl(priv->base + map->reg);
+	if (assert)
+		val |= BIT(map->bit);
+	else
+		val &= ~BIT(map->bit);
+	writel(val, priv->base + map->reg);
+
+	return 0;
+}
+
+static int bl808_reset_assert(struct reset_controller_dev *rcdev,
+			      unsigned long id)
+{
+	return bl808_reset_update(rcdev, id, true);
+}
+
+static int bl808_reset_deassert(struct reset_controller_dev *rcdev,
+				unsigned long id)
+{
+	return bl808_reset_update(rcdev, id, false);
+}
+
+static int bl808_reset_reset(struct reset_controller_dev *rcdev,
+			     unsigned long id)
+{
+	bl808_reset_update(rcdev, id, true);
+	udelay(10);
+	bl808_reset_update(rcdev, id, false);
+
+	return 0;
+}
+
+static int bl808_reset_status(struct reset_controller_dev *rcdev,
+			      unsigned long id)
+{
+	struct bl808_clk *priv = container_of(rcdev, struct bl808_clk, rcdev);
+	const struct bl808_reset_map *map = &priv->resets[id];
+
+	return !!(readl(priv->base + map->reg) & BIT(map->bit));
+}
+
+static const struct reset_control_ops bl808_reset_ops = {
+	.assert		= bl808_reset_assert,
+	.deassert	= bl808_reset_deassert,
+	.reset		= bl808_reset_reset,
+	.status		= bl808_reset_status,
+};
+
+static int bl808_clk_probe(struct platform_device *pdev)
+{
+	struct device *dev = &pdev->dev;
+	const struct bl808_clk_desc *desc;
+	struct bl808_clk *priv;
+	struct resource *res;
+	int ret;
+
+	desc = device_get_match_data(dev);
+
+	priv = devm_kzalloc(dev, struct_size(priv, hws.hws, desc->num_clks),
+			    GFP_KERNEL);
+	if (!priv)
+		return -ENOMEM;
+
+	/*
+	 * Don't request the region, because in GLB these registers are mixed
+	 * with those of its child nodes.
+	 */
+	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
+	if (!res)
+		return -EINVAL;
+	priv->base = devm_ioremap(dev, res->start, resource_size(res));
+	if (!priv->base)
+		return -ENOMEM;
+
+	spin_lock_init(&priv->lock);
+	priv->hws.num = desc->num_clks;
+
+	ret = desc->init(dev, priv);
+	if (ret)
+		return dev_err_probe(dev, ret, "failed to register clocks\n");
+
+	ret = devm_of_clk_add_hw_provider(dev, of_clk_hw_onecell_get, &priv->hws);
+	if (ret)
+		return ret;
+
+	priv->resets = desc->resets;
+	priv->rcdev.ops = &bl808_reset_ops;
+	priv->rcdev.owner = THIS_MODULE;
+	priv->rcdev.dev = dev;
+	priv->rcdev.of_node = dev->of_node;
+	priv->rcdev.nr_resets = desc->num_resets;
+
+	return devm_reset_controller_register(dev, &priv->rcdev);
+}
+
+static const struct of_device_id bl808_clk_of_match[] = {
+	{ .compatible = "bflb,bl808-glb", .data = &bl808_glb_desc },
+	{ .compatible = "bflb,bl808-mm-glb", .data = &bl808_mm_glb_desc },
+	{ }
+};
+
+static struct platform_driver bl808_clk_driver = {
+	.probe = bl808_clk_probe,
+	.driver = {
+		.name = "bl808-clk",
+		.of_match_table = bl808_clk_of_match,
+		.suppress_bind_attrs = true,
+	},
+};
+builtin_platform_driver(bl808_clk_driver);
