@@ -487,6 +487,18 @@ config REGULATOR_HI6421V600
 	  HiSilicon Hi6421v600 PMU / Codec IC.
 	  This is used on Kirin 3670 boards, like HiKey 970.
 
+config REGULATOR_HPU3501
+	tristate "D-Robotics HPU3501 PMIC regulators"
+	depends on I2C && OF
+	select REGMAP_I2C
+	help
+	  This driver supports the five buck converters and the three LDOs
+	  of the D-Robotics HPU3501 PMIC, which is controlled over I2C. It
+	  is used with the X5 SoC, for example on the RDK X5 board, where it
+	  supplies the CPU cluster and the BPU.
+
+	  To compile this driver as a module, choose M here.
+
 config REGULATOR_ISL9305
 	tristate "Intersil ISL9305 regulator"
 	depends on I2C
