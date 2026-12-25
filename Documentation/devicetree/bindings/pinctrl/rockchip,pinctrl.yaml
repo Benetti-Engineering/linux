@@ -54,6 +54,7 @@ properties:
       - rockchip,rv1106-pinctrl
       - rockchip,rv1108-pinctrl
       - rockchip,rv1126-pinctrl
+      - rockchip,rv1126b-pinctrl
 
   rockchip,grf:
     $ref: /schemas/types.yaml#/definitions/phandle
@@ -104,8 +105,11 @@ patternProperties:
       bias-pull-up: true
 
       drive-strength:
+        description:
+          Drive level of the pin. The unit depends on the SoC, on RV1126B it is
+          a quarter of a level, so that 1 to 23 stand for level 0.25 to 5.75.
         minimum: 0
-        maximum: 20
+        maximum: 23
 
       input-enable: true
 
