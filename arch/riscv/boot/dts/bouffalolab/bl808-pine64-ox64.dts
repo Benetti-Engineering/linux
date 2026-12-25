@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Copyright (C) 2026 Giulio Benetti <giulio.benetti@benettiengineering.com>
+ */
+
+#include "bl808.dtsi"
+
+/ {
+	model = "Pine64 Ox64";
+	compatible = "pine64,ox64", "bflb,bl808";
+
+	aliases {
+		mmc0 = &sdhci;
+		serial0 = &uart3;
+	};
+
+	chosen {
+		stdout-path = "serial0:2000000n8";
+	};
+
+	/* PSRAM embedded in the SoC */
+	memory@50000000 {
+		device_type = "memory";
+		reg = <0x50000000 0x4000000>;
+	};
+
+	vcc_3v3: regulator-3v3 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_3v3";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		regulator-always-on;
+	};
+};
+
+&pinctrl {
+	sdhci_pins: sdhci-pins {
+		pins = "gpio0", "gpio1", "gpio2", "gpio3", "gpio4", "gpio5";
+		function = "sdh";
+		bias-pull-up;
+		drive-strength = <2>;
+		input-schmitt-enable;
+	};
+
+	uart3_pins: uart3-pins {
+		pins = "gpio16", "gpio17";
+		function = "uart3";
+		bias-pull-up;
+		input-schmitt-enable;
+	};
+};
+
+&sdhci {
+	pinctrl-names = "default";
+	pinctrl-0 = <&sdhci_pins>;
+	bus-width = <4>;
+	cap-sd-highspeed;
+	disable-wp;
+	no-1-8-v;
+	no-mmc;
+	no-sdio;
+	broken-cd;
+	vmmc-supply = <&vcc_3v3>;
+	vqmmc-supply = <&vcc_3v3>;
+	status = "okay";
+};
+
+&uart3 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart3_pins>;
+	status = "okay";
+};
