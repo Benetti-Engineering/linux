@@ -2145,6 +2145,111 @@ static int rv1126_calc_schmitt_reg_and_bit(struct rockchip_pin_bank *bank,
 	return 0;
 }
 
+/*
+ * All the pin configuration registers sit in the IOC GRF. Every bank has a
+ * 32 KiB page of its own there, except for GPIO0 whose ports A/B and C/D are
+ * in two different pages. Inside a page, the registers of bank n start at
+ * n times the size taken by a bank.
+ */
+#define RV1126B_IOC_PAGE_SIZE		0x8000
+
+#define RV1126B_DRV_OFFSET		0x100
+#define RV1126B_DRV_BANK_STRIDE		0x40
+#define RV1126B_DRV_BITS_PER_PIN	8
+#define RV1126B_DRV_PINS_PER_REG	2
+
+#define RV1126B_PULL_OFFSET		0x300
+#define RV1126B_PULL_BANK_STRIDE	0x10
+#define RV1126B_PULL_BITS_PER_PIN	2
+#define RV1126B_PULL_PINS_PER_REG	8
+
+#define RV1126B_SMT_OFFSET		0x500
+#define RV1126B_SMT_BANK_STRIDE		0x10
+#define RV1126B_SMT_BITS_PER_PIN	1
+#define RV1126B_SMT_PINS_PER_REG	8
+
+static int rv1126b_ioc_page(struct rockchip_pin_bank *bank, int pin_num)
+{
+	if (bank->bank_num == 0 && pin_num < RK_PC0)
+		return 0;
+
+	return (bank->bank_num + 1) * RV1126B_IOC_PAGE_SIZE;
+}
+
+static int rv1126b_calc_drv_reg_and_bit(struct rockchip_pin_bank *bank,
+					int pin_num, struct regmap **regmap,
+					int *reg, u8 *bit)
+{
+	struct rockchip_pinctrl *info = bank->drvdata;
+
+	*regmap = info->regmap_base;
+	*reg = rv1126b_ioc_page(bank, pin_num) + RV1126B_DRV_OFFSET +
+	       bank->bank_num * RV1126B_DRV_BANK_STRIDE +
+	       pin_num / RV1126B_DRV_PINS_PER_REG * 4;
+	*bit = pin_num % RV1126B_DRV_PINS_PER_REG * RV1126B_DRV_BITS_PER_PIN;
+
+	return 0;
+}
+
+static int rv1126b_calc_pull_reg_and_bit(struct rockchip_pin_bank *bank,
+					 int pin_num, struct regmap **regmap,
+					 int *reg, u8 *bit)
+{
+	struct rockchip_pinctrl *info = bank->drvdata;
+
+	*regmap = info->regmap_base;
+	*reg = rv1126b_ioc_page(bank, pin_num) + RV1126B_PULL_OFFSET +
+	       bank->bank_num * RV1126B_PULL_BANK_STRIDE +
+	       pin_num / RV1126B_PULL_PINS_PER_REG * 4;
+	*bit = pin_num % RV1126B_PULL_PINS_PER_REG * RV1126B_PULL_BITS_PER_PIN;
+
+	return 0;
+}
+
+static int rv1126b_calc_schmitt_reg_and_bit(struct rockchip_pin_bank *bank,
+					    int pin_num,
+					    struct regmap **regmap,
+					    int *reg, u8 *bit)
+{
+	struct rockchip_pinctrl *info = bank->drvdata;
+
+	*regmap = info->regmap_base;
+	*reg = rv1126b_ioc_page(bank, pin_num) + RV1126B_SMT_OFFSET +
+	       bank->bank_num * RV1126B_SMT_BANK_STRIDE +
+	       pin_num / RV1126B_SMT_PINS_PER_REG * 4;
+	*bit = pin_num % RV1126B_SMT_PINS_PER_REG * RV1126B_SMT_BITS_PER_PIN;
+
+	return 0;
+}
+
+/*
+ * The strength is in quarters of a drive level. Bits [1:0] of the register
+ * field hold the quarters, bits [5:2] switch on the drivers which make up the
+ * full levels: three of them are worth one level each, the last one two.
+ */
+static const u8 rv1126b_drv_levels[] = { 0x0, 0x1, 0x3, 0x7, 0xb, 0xf };
+
+static int rv1126b_drv_strength_to_reg(int strength)
+{
+	int level = strength / 4;
+
+	if (strength <= 0 || level >= ARRAY_SIZE(rv1126b_drv_levels))
+		return -EINVAL;
+
+	return rv1126b_drv_levels[level] << 2 | strength % 4;
+}
+
+static int rv1126b_drv_reg_to_strength(u32 val)
+{
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(rv1126b_drv_levels); i++)
+		if (rv1126b_drv_levels[i] == val >> 2)
+			return i * 4 + (val & 0x3);
+
+	return -EINVAL;
+}
+
 #define RK3308_SCHMITT_PINS_PER_REG		8
 #define RK3308_SCHMITT_BANK_STRIDE		16
 #define RK3308_SCHMITT_GRF_OFFSET		0x1a0
@@ -3433,6 +3538,17 @@ static int rockchip_get_drive_perpin(struct rockchip_pin_bank *bank,
 	if (ret)
 		return ret;
 
+	if (ctrl->type == RV1126B) {
+		ret = regmap_read(regmap, reg, &data);
+		if (ret)
+			return ret;
+
+		data >>= bit;
+		data &= (1 << RV1126B_DRV_BITS_PER_PIN) - 1;
+
+		return rv1126b_drv_reg_to_strength(data);
+	}
+
 	switch (drv_type) {
 	case DRV_TYPE_IO_1V8_3V0_AUTO:
 	case DRV_TYPE_IO_3V3_ONLY:
@@ -3560,6 +3676,16 @@ static int rockchip_set_drive_perpin(struct rockchip_pin_bank *bank,
 	if (ctrl->type == RV1126) {
 		rmask_bits = RV1126_DRV_BITS_PER_PIN;
 		ret = strength;
+		goto config;
+	}
+
+	if (ctrl->type == RV1126B) {
+		ret = rv1126b_drv_strength_to_reg(strength);
+		if (ret < 0) {
+			dev_err(dev, "unsupported driver strength %d\n", strength);
+			return ret;
+		}
+		rmask_bits = RV1126B_DRV_BITS_PER_PIN;
 		goto config;
 	}
 
@@ -3699,6 +3825,7 @@ static int rockchip_get_pull(struct rockchip_pin_bank *bank, int pin_num)
 	case RV1103B:
 	case RV1106:
 	case RV1108:
+	case RV1126B:
 	case RK3188:
 	case RK3288:
 	case RK3308:
@@ -3768,6 +3895,7 @@ static int rockchip_set_pull(struct rockchip_pin_bank *bank,
 	case RV1106:
 	case RV1108:
 	case RV1126:
+	case RV1126B:
 	case RK3188:
 	case RK3288:
 	case RK3308:
@@ -4066,6 +4194,7 @@ static bool rockchip_pinconf_pull_valid(struct rockchip_pin_ctrl *ctrl,
 	case RV1106:
 	case RV1108:
 	case RV1126:
+	case RV1126B:
 	case RK3188:
 	case RK3288:
 	case RK3308:
@@ -5108,6 +5237,67 @@ static struct rockchip_pin_ctrl rv1126_pin_ctrl = {
 	.schmitt_calc_reg	= rv1126_calc_schmitt_reg_and_bit,
 };
 
+static struct rockchip_pin_bank rv1126b_pin_banks[] = {
+	PIN_BANK_IOMUX_FLAGS_OFFSET(0, 32, "gpio0",
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    0x0, 0x8, 0x8010, 0x8018),
+	PIN_BANK_IOMUX_FLAGS_OFFSET(1, 32, "gpio1",
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    0x10020, 0x10028, 0x10030, 0x10038),
+	PIN_BANK_IOMUX_FLAGS_OFFSET(2, 32, "gpio2",
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    0x18040, 0x18048, 0x18050, 0x18058),
+	PIN_BANK_IOMUX_FLAGS_OFFSET(3, 32, "gpio3",
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    0x20060, 0x20068, 0x20070, 0x20078),
+	PIN_BANK_IOMUX_FLAGS_OFFSET(4, 32, "gpio4",
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    0x28080, 0x28088, 0x28090, 0x28098),
+	PIN_BANK_IOMUX_FLAGS_OFFSET(5, 32, "gpio5",
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    0x300a0, 0x300a8, 0x300b0, 0x300b8),
+	PIN_BANK_IOMUX_FLAGS_OFFSET(6, 32, "gpio6",
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    0x380c0, 0x380c8, 0x380d0, 0x380d8),
+	PIN_BANK_IOMUX_FLAGS_OFFSET(7, 32, "gpio7",
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    IOMUX_WIDTH_4BIT,
+				    0x400e0, 0x400e8, 0x400f0, 0x400f8),
+};
+
+static struct rockchip_pin_ctrl rv1126b_pin_ctrl __maybe_unused = {
+	.pin_banks		= rv1126b_pin_banks,
+	.nr_banks		= ARRAY_SIZE(rv1126b_pin_banks),
+	.label			= "RV1126B-GPIO",
+	.type			= RV1126B,
+	.pull_calc_reg		= rv1126b_calc_pull_reg_and_bit,
+	.drv_calc_reg		= rv1126b_calc_drv_reg_and_bit,
+	.schmitt_calc_reg	= rv1126b_calc_schmitt_reg_and_bit,
+};
+
 static struct rockchip_pin_bank rk2928_pin_banks[] = {
 	PIN_BANK(0, 32, "gpio0"),
 	PIN_BANK(1, 32, "gpio1"),
@@ -5686,6 +5876,8 @@ static const struct of_device_id rockchip_pinctrl_dt_match[] = {
 		.data = &rv1108_pin_ctrl },
 	{ .compatible = "rockchip,rv1126-pinctrl",
 		.data = &rv1126_pin_ctrl },
+	{ .compatible = "rockchip,rv1126b-pinctrl",
+		.data = &rv1126b_pin_ctrl },
 	{ .compatible = "rockchip,rk2928-pinctrl",
 		.data = &rk2928_pin_ctrl },
 	{ .compatible = "rockchip,rk3036-pinctrl",
