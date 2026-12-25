@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/mmc/bflb,bl808-sdhci.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Bouffalo Lab BL808 SDHCI controller
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+allOf:
+  - $ref: mmc-controller.yaml#
+
+properties:
+  compatible:
+    const: bflb,bl808-sdhci
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: core clock, the SD clock is derived from
+      - description: bus clock
+
+  clock-names:
+    items:
+      - const: core
+      - const: bus
+
+  resets:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+  - clock-names
+  - resets
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/bflb,bl808-clk.h>
+    #include <dt-bindings/reset/bflb,bl808-reset.h>
+
+    mmc@20060000 {
+        compatible = "bflb,bl808-sdhci";
+        reg = <0x20060000 0x200>;
+        interrupts = <17>;
+        clocks = <&glb CLK_GLB_SDH>, <&glb CLK_GLB_SDH_AHB>;
+        clock-names = "core", "bus";
+        resets = <&glb RST_GLB_SDH>;
+        bus-width = <4>;
+    };
