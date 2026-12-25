@@ -209,6 +209,38 @@
 	};
 };
 
+&cpu0 {
+	cpu-supply = <&vdd_cpu>;
+};
+
+&cpu1 {
+	cpu-supply = <&vdd_cpu>;
+};
+
+&cpu2 {
+	cpu-supply = <&vdd_cpu>;
+};
+
+&cpu3 {
+	cpu-supply = <&vdd_cpu>;
+};
+
+&cpu4 {
+	cpu-supply = <&vdd_cpu>;
+};
+
+&cpu5 {
+	cpu-supply = <&vdd_cpu>;
+};
+
+&cpu6 {
+	cpu-supply = <&vdd_cpu>;
+};
+
+&cpu7 {
+	cpu-supply = <&vdd_cpu>;
+};
+
 &disp_pins {
 	bt_pins: bt1120-pins {
 		/* Pull up the clock and data lines with drive code 2. */
@@ -317,6 +349,37 @@
 	status = "okay";
 };
 
+&i2c2 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c2_cfg>;
+	status = "okay";
+
+	pmic@1c {
+		compatible = "d-robotics,hpu3501";
+		reg = <0x1c>;
+
+		regulators {
+			buck2 {
+				regulator-name = "vdd_bpu";
+				regulator-min-microvolt = <800000>;
+				regulator-max-microvolt = <800000>;
+				regulator-ramp-delay = <2000>;
+				regulator-enable-ramp-delay = <3000>;
+			};
+
+			vdd_cpu: buck3 {
+				regulator-name = "vdd_cpu";
+				regulator-min-microvolt = <600000>;
+				regulator-max-microvolt = <1000000>;
+				regulator-ramp-delay = <2000>;
+				regulator-enable-ramp-delay = <3000>;
+				regulator-always-on;
+				regulator-boot-on;
+			};
+		};
+	};
+};
+
 &i2c7 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&i2c7_cfg>;
@@ -394,6 +457,15 @@
 			bias-pull-up;
 			drive-strength = <13>;
 			power-source = <3300>;
+		};
+	};
+
+	i2c2_cfg: i2c2-cfg {
+		i2c2-pins {
+			pinmux = <X5_PINMUX(X5_LSIO_I2C2_SCL, 0)>,
+				 <X5_PINMUX(X5_LSIO_I2C2_SDA, 0)>;
+			bias-pull-up;
+			drive-strength = <9>;
 		};
 	};
 
