@@ -22,6 +22,9 @@ properties:
       - items:
           - const: cortina,gemini-usb
           - const: faraday,fotg200
+      - items:
+          - const: bflb,bl808-usb
+          - const: faraday,fotg210
 
   reg:
     maxItems: 1
