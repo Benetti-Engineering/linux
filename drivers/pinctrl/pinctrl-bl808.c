@@ -43,6 +43,7 @@
 #define   GPIO_INT_MODE_HIGH		3
 #define   GPIO_INT_MODE_BOTH		4
 #define  GPIO_CFG_FUNC			GENMASK(12, 8)
+#define   GPIO_FUNC_UART		7
 #define   GPIO_FUNC_GPIO		11
 #define  GPIO_CFG_OE			BIT(6)
 #define  GPIO_CFG_PD			BIT(5)
@@ -51,10 +52,18 @@
 #define  GPIO_CFG_SMT			BIT(1)
 #define  GPIO_CFG_IE			BIT(0)
 
+/* Second region: what each UART signal is, there are 12 for all the pins */
+#define BL808_UART_SIG(n)		((n) / 8 * 4)
+#define BL808_UART_SIG_SHIFT(n)		((n) % 8 * 4)
+#define BL808_UART_SIG_MASK		0xf
+#define BL808_UART_SIG_NONE		0xf
+#define BL808_NR_UART_SIGS		12
+
 #define BL808_NR_PINS			46
 
 struct bl808_pinctrl {
 	void __iomem *base;
+	void __iomem *uart_sig;
 	/* Protects read-modify-write of the registers */
 	raw_spinlock_t lock;
 	struct gpio_chip gc;
@@ -102,6 +111,8 @@ static_assert(ARRAY_SIZE(bl808_groups) == BL808_NR_PINS);
 struct bl808_function {
 	const char *name;
 	unsigned int val;
+	/* Only for GPIO_FUNC_UART */
+	unsigned int uart_sig;
 };
 
 static const struct bl808_function bl808_functions[] = {
@@ -110,6 +121,18 @@ static const struct bl808_function bl808_functions[] = {
 	{ "flash",	2 },
 	{ "i2c0",	5 },
 	{ "i2c1",	6 },
+	{ "uart0-rts",	GPIO_FUNC_UART, 0 },
+	{ "uart0-cts",	GPIO_FUNC_UART, 1 },
+	{ "uart0-tx",	GPIO_FUNC_UART, 2 },
+	{ "uart0-rx",	GPIO_FUNC_UART, 3 },
+	{ "uart1-rts",	GPIO_FUNC_UART, 4 },
+	{ "uart1-cts",	GPIO_FUNC_UART, 5 },
+	{ "uart1-tx",	GPIO_FUNC_UART, 6 },
+	{ "uart1-rx",	GPIO_FUNC_UART, 7 },
+	{ "uart2-rts",	GPIO_FUNC_UART, 8 },
+	{ "uart2-cts",	GPIO_FUNC_UART, 9 },
+	{ "uart2-tx",	GPIO_FUNC_UART, 10 },
+	{ "uart2-rx",	GPIO_FUNC_UART, 11 },
 	{ "emac",	8 },
 	{ "gpio",	GPIO_FUNC_GPIO },
 	{ "pwm0",	16 },
@@ -188,10 +211,42 @@ static int bl808_get_function_groups(struct pinctrl_dev *pctldev,
 	return 0;
 }
 
+/*
+ * UART0-2 have a single pin function: which signal a pin carries depends on the
+ * pin number modulo 12. So two pins 12 apart can't have different signals.
+ */
+static void bl808_set_uart_sig(struct bl808_pinctrl *priv, unsigned int pin,
+			       unsigned int sig)
+{
+	unsigned int i;
+
+	guard(raw_spinlock_irqsave)(&priv->lock);
+
+	for (i = 0; i < BL808_NR_UART_SIGS; i++) {
+		void __iomem *reg = priv->uart_sig + BL808_UART_SIG(i);
+		unsigned int shift = BL808_UART_SIG_SHIFT(i);
+		u32 val = readl(reg);
+		u32 new;
+
+		if (i == pin % BL808_NR_UART_SIGS)
+			new = sig;
+		else if (((val >> shift) & BL808_UART_SIG_MASK) == sig)
+			new = BL808_UART_SIG_NONE;
+		else
+			continue;
+
+		val &= ~(BL808_UART_SIG_MASK << shift);
+		writel(val | new << shift, reg);
+	}
+}
+
 static int bl808_set_mux(struct pinctrl_dev *pctldev, unsigned int func,
 			 unsigned int group)
 {
 	struct bl808_pinctrl *priv = pinctrl_dev_get_drvdata(pctldev);
+
+	if (bl808_functions[func].val == GPIO_FUNC_UART)
+		bl808_set_uart_sig(priv, group, bl808_functions[func].uart_sig);
 
 	/* The input must always be enabled for the peripherals to work */
 	bl808_pin_update(priv, group, GPIO_CFG_FUNC | GPIO_CFG_OE,
@@ -486,6 +541,10 @@ static int bl808_pinctrl_probe(struct platform_device *pdev)
 	priv->base = devm_platform_ioremap_resource(pdev, 0);
 	if (IS_ERR(priv->base))
 		return PTR_ERR(priv->base);
+
+	priv->uart_sig = devm_platform_ioremap_resource(pdev, 1);
+	if (IS_ERR(priv->uart_sig))
+		return PTR_ERR(priv->uart_sig);
 
 	irq = platform_get_irq(pdev, 0);
 	if (irq < 0)
