@@ -13,6 +13,8 @@
 #define CLK_GLB_WIFIPLL_DIV10	1
 #define CLK_GLB_SDH		2
 #define CLK_GLB_SDH_AHB		3
+#define CLK_GLB_USB_AHB		4
+#define CLK_GLB_EMAC_AHB	5
 
 /* MM_GLB: clocks of the multimedia domain */
 #define CLK_MM_XCLK		0
