@@ -12,6 +12,9 @@
 #define RST_GLB_SDH		0
 #define RST_GLB_USB		1
 #define RST_GLB_EMAC		2
+#define RST_GLB_UART0		3
+#define RST_GLB_UART1		4
+#define RST_GLB_UART2		5
 
 /* MM_GLB: resets of the multimedia domain */
 #define RST_MM_UART0		0

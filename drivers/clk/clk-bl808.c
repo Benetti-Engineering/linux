@@ -23,6 +23,11 @@
 #include <dt-bindings/clock/bflb,bl808-clk.h>
 #include <dt-bindings/reset/bflb,bl808-reset.h>
 
+#define GLB_UART_CFG0			0x150
+#define  GLB_UART_CLK_SEL_XCLK		BIT(22)
+#define  GLB_UART_CLK_SEL_160M		BIT(7)
+#define  GLB_UART_CLK_EN		4
+#define  GLB_UART_CLK_DIV		0
 #define GLB_ETH_CFG0			0x390
 #define  GLB_ETH_INV_RX_CLK		BIT(10)
 #define  GLB_ETH_INV_TX_CLK		BIT(7)
@@ -33,6 +38,11 @@
 #define  GLB_SDH_CLK_SEL_CPUPLL		BIT(12)
 #define  GLB_SDH_CLK_DIV		9
 #define GLB_SWRST_CFG0			0x540
+#define GLB_SWRST_CFG1			0x544
+#define GLB_CGEN_CFG1			0x584
+#define  GLB_CGEN_UART0			16
+#define  GLB_CGEN_UART1			17
+#define  GLB_CGEN_UART2			26
 #define GLB_CGEN_CFG2			0x588
 #define  GLB_CGEN_USB			19
 #define  GLB_CGEN_SDH			22
@@ -70,6 +80,74 @@ struct bl808_clk {
 	struct clk_hw_onecell_data hws;
 };
 
+/* The UARTs of the MCU domain share the same clock and have a gate each */
+static int bl808_glb_uart_init(struct device *dev, struct bl808_clk *priv)
+{
+	static const struct {
+		const char *name;
+		u8 id;
+		u8 bit;
+	} gates[] = {
+		{ "uart0", CLK_GLB_UART0, GLB_CGEN_UART0 },
+		{ "uart1", CLK_GLB_UART1, GLB_CGEN_UART1 },
+		{ "uart2", CLK_GLB_UART2, GLB_CGEN_UART2 },
+	};
+	struct clk_parent_data parent = { };
+	struct clk_hw **hws = priv->hws.hws;
+	struct clk_hw *div;
+	unsigned int i;
+	u32 val;
+
+	/*
+	 * The parent is selected in the always-on domain by the bootloader, here
+	 * it can only be read. XCLK is the crystal oscillator.
+	 */
+	val = readl(priv->base + GLB_UART_CFG0);
+	if (val & GLB_UART_CLK_SEL_XCLK) {
+		parent.index = 0;
+	} else if (val & GLB_UART_CLK_SEL_160M) {
+		parent.hw = hws[CLK_GLB_WIFIPLL_DIV6];
+	} else {
+		dev_info(dev, "no UART0-2, they run from the bus clock\n");
+		hws[CLK_GLB_UART] = ERR_PTR(-ENODEV);
+		for (i = 0; i < ARRAY_SIZE(gates); i++)
+			hws[gates[i].id] = ERR_PTR(-ENODEV);
+		return 0;
+	}
+
+	div = devm_clk_hw_register_divider_parent_data(dev, "uart_div", &parent,
+						       CLK_SET_RATE_GATE,
+						       priv->base + GLB_UART_CFG0,
+						       GLB_UART_CLK_DIV, 3, 0,
+						       &priv->lock);
+	if (IS_ERR(div))
+		return PTR_ERR(div);
+
+	/* No CLK_SET_RATE_PARENT, as the divider is shared */
+	hws[CLK_GLB_UART] =
+		devm_clk_hw_register_gate_parent_hw(dev, "uart", div, 0,
+						    priv->base + GLB_UART_CFG0,
+						    GLB_UART_CLK_EN, 0,
+						    &priv->lock);
+	if (IS_ERR(hws[CLK_GLB_UART]))
+		return PTR_ERR(hws[CLK_GLB_UART]);
+
+	for (i = 0; i < ARRAY_SIZE(gates); i++) {
+		struct clk_hw *hw;
+
+		hw = devm_clk_hw_register_gate_parent_hw(dev, gates[i].name,
+							 hws[CLK_GLB_UART], 0,
+							 priv->base + GLB_CGEN_CFG1,
+							 gates[i].bit, 0,
+							 &priv->lock);
+		if (IS_ERR(hw))
+			return PTR_ERR(hw);
+		hws[gates[i].id] = hw;
+	}
+
+	return 0;
+}
+
 static int bl808_glb_init(struct device *dev, struct bl808_clk *priv)
 {
 	struct clk_hw **hws = priv->hws.hws;
@@ -88,6 +166,13 @@ static int bl808_glb_init(struct device *dev, struct bl808_clk *priv)
 							    0, 1, 10);
 	if (IS_ERR(hws[CLK_GLB_WIFIPLL_DIV10]))
 		return PTR_ERR(hws[CLK_GLB_WIFIPLL_DIV10]);
+
+	hws[CLK_GLB_WIFIPLL_DIV6] =
+		devm_clk_hw_register_fixed_factor_parent_hw(dev, "wifipll_div6",
+							    hws[CLK_GLB_WIFIPLL],
+							    0, 1, 6);
+	if (IS_ERR(hws[CLK_GLB_WIFIPLL_DIV6]))
+		return PTR_ERR(hws[CLK_GLB_WIFIPLL_DIV6]);
 
 	/* The other parent is CPUPLL, that belongs to the CPU: don't use it */
 	val = readl(priv->base + GLB_SDH_CFG0);
@@ -141,18 +226,24 @@ static int bl808_glb_init(struct device *dev, struct bl808_clk *priv)
 					  priv->base + GLB_CGEN_CFG2,
 					  GLB_CGEN_EMAC, 0, &priv->lock);
 
-	return PTR_ERR_OR_ZERO(hws[CLK_GLB_EMAC_AHB]);
+	if (IS_ERR(hws[CLK_GLB_EMAC_AHB]))
+		return PTR_ERR(hws[CLK_GLB_EMAC_AHB]);
+
+	return bl808_glb_uart_init(dev, priv);
 }
 
 static const struct bl808_reset_map bl808_glb_resets[] = {
 	[RST_GLB_SDH]	= { GLB_SWRST_CFG0, 22 },
 	[RST_GLB_USB]	= { GLB_SWRST_CFG0, 19 },
 	[RST_GLB_EMAC]	= { GLB_SWRST_CFG0, 23 },
+	[RST_GLB_UART0]	= { GLB_SWRST_CFG1, 16 },
+	[RST_GLB_UART1]	= { GLB_SWRST_CFG1, 17 },
+	[RST_GLB_UART2]	= { GLB_SWRST_CFG1, 26 },
 };
 
 static const struct bl808_clk_desc bl808_glb_desc = {
 	.init		= bl808_glb_init,
-	.num_clks	= CLK_GLB_EMAC_AHB + 1,
+	.num_clks	= CLK_GLB_UART2 + 1,
 	.resets		= bl808_glb_resets,
 	.num_resets	= ARRAY_SIZE(bl808_glb_resets),
 };
