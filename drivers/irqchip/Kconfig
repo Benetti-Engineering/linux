@@ -159,6 +159,17 @@ config BCM2712_MIP
 
 	  If unsure say n.
 
+config BL808_MCU_INTC
+	bool "Bouffalo Lab BL808 MCU domain interrupt controller" if COMPILE_TEST
+	depends on ARCH_BOUFFALOLAB || COMPILE_TEST
+	depends on OF && HAS_IOMEM
+	default ARCH_BOUFFALOLAB
+	select GENERIC_IRQ_CHIP
+	select IRQ_DOMAIN
+	help
+	  Support for the interrupt controller that gathers the peripherals in
+	  the MCU domain of Bouffalo Lab BL808, like the SD card one.
+
 config BCM6345_L1_IRQ
 	bool
 	select GENERIC_IRQ_CHIP
