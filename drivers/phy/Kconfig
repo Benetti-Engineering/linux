@@ -56,6 +56,20 @@ config PHY_AIROHA_PCIE
 	  This driver create the basic PHY instance and provides initialize
 	  callback for PCIe GEN3 port.
 
+config PHY_BL808_USB2
+	tristate "Bouffalo Lab BL808 USB 2.0 PHY driver"
+	depends on ARCH_BOUFFALOLAB || COMPILE_TEST
+	depends on HAS_IOMEM && OF
+	select GENERIC_PHY
+	default ARCH_BOUFFALOLAB
+	help
+	  Say Y here to add support for the USB 2.0 OTG PHY of Bouffalo Lab
+	  BL808. It's needed by the USB controller, both as host and as
+	  device.
+
+	  To compile this driver as a module, choose M here: the module will
+	  be called phy-bl808-usb2.
+
 config PHY_CAN_TRANSCEIVER
 	tristate "CAN transceiver PHY"
 	select GENERIC_PHY
