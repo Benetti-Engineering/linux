@@ -58,7 +58,7 @@ struct rk_gmac_ops {
 	u16 gmac_phy_intf_sel_mask;
 	u16 gmac_rmii_mode_mask;
 
-	u16 clock_grf_reg;
+	u32 clock_grf_reg;
 	struct rk_clock_fields clock;
 
 	bool gmac_grf_reg_in_php;
@@ -119,7 +119,7 @@ struct rk_priv_data {
 	u16 gmac_phy_intf_sel_mask;
 	u16 gmac_rmii_mode_mask;
 
-	u16 clock_grf_reg;
+	u32 clock_grf_reg;
 	struct rk_clock_fields clock;
 };
 
