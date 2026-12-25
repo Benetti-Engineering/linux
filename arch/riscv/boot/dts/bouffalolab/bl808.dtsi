@@ -81,7 +81,7 @@
 
 			pinctrl: pinctrl@8c4 {
 				compatible = "bflb,bl808-pinctrl";
-				reg = <0x8c4 0xb8>;
+				reg = <0x8c4 0xb8>, <0x154 0x8>;
 				interrupt-parent = <&mcu_intc>;
 				interrupts = <44>;
 				gpio-controller;
@@ -90,6 +90,36 @@
 				interrupt-controller;
 				#interrupt-cells = <2>;
 			};
+		};
+
+		uart0: serial@2000a000 {
+			compatible = "bflb,bl808-uart";
+			reg = <0x2000a000 0x100>;
+			interrupt-parent = <&mcu_intc>;
+			interrupts = <28>;
+			clocks = <&glb CLK_GLB_UART0>;
+			resets = <&glb RST_GLB_UART0>;
+			status = "disabled";
+		};
+
+		uart1: serial@2000a100 {
+			compatible = "bflb,bl808-uart";
+			reg = <0x2000a100 0x100>;
+			interrupt-parent = <&mcu_intc>;
+			interrupts = <29>;
+			clocks = <&glb CLK_GLB_UART1>;
+			resets = <&glb RST_GLB_UART1>;
+			status = "disabled";
+		};
+
+		uart2: serial@2000aa00 {
+			compatible = "bflb,bl808-uart";
+			reg = <0x2000aa00 0x100>;
+			interrupt-parent = <&mcu_intc>;
+			interrupts = <30>;
+			clocks = <&glb CLK_GLB_UART2>;
+			resets = <&glb RST_GLB_UART2>;
+			status = "disabled";
 		};
 
 		usb2_phy: phy@2000e500 {
