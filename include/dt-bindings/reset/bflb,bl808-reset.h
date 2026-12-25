@@ -10,6 +10,8 @@
 
 /* GLB: resets of the MCU domain */
 #define RST_GLB_SDH		0
+#define RST_GLB_USB		1
+#define RST_GLB_EMAC		2
 
 /* MM_GLB: resets of the multimedia domain */
 #define RST_MM_UART0		0
