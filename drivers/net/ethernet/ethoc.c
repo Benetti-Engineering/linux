@@ -17,6 +17,8 @@
 #include <linux/mii.h>
 #include <linux/phy.h>
 #include <linux/platform_device.h>
+#include <linux/property.h>
+#include <linux/reset.h>
 #include <linux/sched.h>
 #include <linux/slab.h>
 #include <linux/of.h>
@@ -70,6 +72,7 @@ MODULE_PARM_DESC(buffer_size, "DMA buffer allocation size");
 #define	MODER_HUGE	(1 << 14) /* huge packets enable */
 #define	MODER_PAD	(1 << 15) /* padding enabled */
 #define	MODER_RSM	(1 << 16) /* receive small packets */
+#define	MODER_RMII	(1 << 17) /* RMII instead of MII (BL808) */
 
 /* interrupt source and mask registers */
 #define	INT_MASK_TXF	(1 << 0) /* transmit frame */
@@ -138,6 +141,7 @@ MODULE_PARM_DESC(buffer_size, "DMA buffer allocation size");
 #define	TX_BD_RETRY_MASK	(0x00f0)
 #define	TX_BD_RETRY(x)		(((x) & 0x00f0) >>  4)
 #define	TX_BD_UR		(1 <<  8) /* transmitter underrun */
+#define	TX_BD_EOF		(1 << 10) /* last buffer of the frame (BL808) */
 #define	TX_BD_CRC		(1 << 11) /* TX CRC enable */
 #define	TX_BD_PAD		(1 << 12) /* pad enable for short packets */
 #define	TX_BD_WRAP		(1 << 13)
@@ -174,9 +178,24 @@ MODULE_PARM_DESC(buffer_size, "DMA buffer allocation size");
 #define	ETHOC_MII_TIMEOUT	(1 + (HZ / 5))
 
 /**
+ * struct ethoc_variant - differences from the original OpenCores MAC
+ * @moder:	additional bits to set in the mode register
+ * @tx_bd:	additional bits to set in the transmit buffer descriptors
+ * @inverted_int_mask: interrupts are enabled when their mask bit is 0
+ * @rmii_100m_only: the interface is RMII and only works at 100 Mbps
+ */
+struct ethoc_variant {
+	u32 moder;
+	u32 tx_bd;
+	bool inverted_int_mask;
+	bool rmii_100m_only;
+};
+
+/**
  * struct ethoc - driver-private device structure
  * @iobase:	pointer to I/O memory region
  * @membase:	pointer to buffer memory region
+ * @variant:	differences from the original OpenCores MAC
  * @big_endian: just big or little (endian)
  * @num_bd:	number of buffer descriptors
  * @num_tx:	number of send buffers
@@ -197,6 +216,7 @@ MODULE_PARM_DESC(buffer_size, "DMA buffer allocation size");
 struct ethoc {
 	void __iomem *iobase;
 	void __iomem *membase;
+	const struct ethoc_variant *variant;
 	bool big_endian;
 
 	unsigned int num_bd;
@@ -264,18 +284,33 @@ static inline void ethoc_write_bd(struct ethoc *dev, int index,
 	ethoc_write(dev, offset + 4, bd->addr);
 }
 
-static inline void ethoc_enable_irq(struct ethoc *dev, u32 mask)
+/* Get the enabled interrupts */
+static inline u32 ethoc_read_int_mask(struct ethoc *dev)
 {
 	u32 imask = ethoc_read(dev, INT_MASK);
-	imask |= mask;
+
+	if (dev->variant->inverted_int_mask)
+		imask = ~imask & INT_MASK_ALL;
+
+	return imask;
+}
+
+static inline void ethoc_write_int_mask(struct ethoc *dev, u32 imask)
+{
+	if (dev->variant->inverted_int_mask)
+		imask = ~imask & INT_MASK_ALL;
+
 	ethoc_write(dev, INT_MASK, imask);
+}
+
+static inline void ethoc_enable_irq(struct ethoc *dev, u32 mask)
+{
+	ethoc_write_int_mask(dev, ethoc_read_int_mask(dev) | mask);
 }
 
 static inline void ethoc_disable_irq(struct ethoc *dev, u32 mask)
 {
-	u32 imask = ethoc_read(dev, INT_MASK);
-	imask &= ~mask;
-	ethoc_write(dev, INT_MASK, imask);
+	ethoc_write_int_mask(dev, ethoc_read_int_mask(dev) & ~mask);
 }
 
 static inline void ethoc_ack_irq(struct ethoc *dev, u32 mask)
@@ -311,7 +346,7 @@ static int ethoc_init_ring(struct ethoc *dev, unsigned long mem_start)
 
 	/* setup transmission buffers */
 	bd.addr = mem_start;
-	bd.stat = TX_BD_IRQ | TX_BD_CRC;
+	bd.stat = TX_BD_IRQ | TX_BD_CRC | dev->variant->tx_bd;
 	vma = dev->membase;
 
 	for (i = 0; i < dev->num_tx; i++) {
@@ -353,7 +388,7 @@ static int ethoc_reset(struct ethoc *dev)
 
 	/* enable FCS generation and automatic padding */
 	mode = ethoc_read(dev, MODER);
-	mode |= MODER_CRC | MODER_PAD;
+	mode |= MODER_CRC | MODER_PAD | dev->variant->moder;
 	ethoc_write(dev, MODER, mode);
 
 	/* set full-duplex mode */
@@ -560,7 +595,7 @@ static irqreturn_t ethoc_interrupt(int irq, void *dev_id)
 	 * for all events that are currently masked.  This behaviour
 	 * is not particularly well documented but reasonable...
 	 */
-	mask = ethoc_read(priv, INT_MASK);
+	mask = ethoc_read_int_mask(priv);
 	pending = ethoc_read(priv, INT_SOURCE);
 	pending &= mask;
 
@@ -697,6 +732,7 @@ static void ethoc_mdio_poll(struct net_device *dev)
 static int ethoc_mdio_probe(struct net_device *dev)
 {
 	struct ethoc *priv = netdev_priv(dev);
+	bool rmii = priv->variant->rmii_100m_only;
 	struct phy_device *phy;
 	int err;
 
@@ -712,11 +748,16 @@ static int ethoc_mdio_probe(struct net_device *dev)
 	priv->old_link = -1;
 
 	err = phy_connect_direct(dev, phy, ethoc_mdio_poll,
-				 PHY_INTERFACE_MODE_GMII);
+				 rmii ? PHY_INTERFACE_MODE_RMII :
+					PHY_INTERFACE_MODE_GMII);
 	if (err)
 		return dev_err_probe(&dev->dev, err, "could not attach to PHY\n");
 
 	phy_set_max_speed(phy, SPEED_100);
+	if (rmii) {
+		phy_remove_link_mode(phy, ETHTOOL_LINK_MODE_10baseT_Half_BIT);
+		phy_remove_link_mode(phy, ETHTOOL_LINK_MODE_10baseT_Full_BIT);
+	}
 
 	return 0;
 }
@@ -1015,6 +1056,15 @@ static const struct net_device_ops ethoc_netdev_ops = {
 	.ndo_start_xmit = ethoc_start_xmit,
 };
 
+static const struct ethoc_variant ethoc_opencores = { };
+
+static const struct ethoc_variant ethoc_bl808 = {
+	.moder = MODER_RMII,
+	.tx_bd = TX_BD_EOF,
+	.inverted_int_mask = true,
+	.rmii_100m_only = true,
+};
+
 /**
  * ethoc_probe - initialize OpenCores ethernet MAC
  * @pdev:	platform device
@@ -1026,6 +1076,7 @@ static int ethoc_probe(struct platform_device *pdev)
 	struct resource *mmio = NULL;
 	struct resource *mem = NULL;
 	struct ethoc *priv = NULL;
+	struct reset_control *rst;
 	int num_bd;
 	int ret = 0;
 	struct ethoc_platform_data *pdata = dev_get_platdata(&pdev->dev);
@@ -1085,6 +1136,9 @@ static int ethoc_probe(struct platform_device *pdev)
 	/* setup driver-private data */
 	priv = netdev_priv(netdev);
 	priv->netdev = netdev;
+	priv->variant = device_get_match_data(&pdev->dev);
+	if (!priv->variant)
+		priv->variant = &ethoc_opencores;
 
 	priv->iobase = devm_ioremap(&pdev->dev, netdev->base_addr,
 			resource_size(mmio));
@@ -1147,6 +1201,19 @@ static int ethoc_probe(struct platform_device *pdev)
 
 		if (!IS_ERR(clk))
 			eth_clkfreq = clk_get_rate(clk);
+	}
+
+	rst = devm_reset_control_get_optional_exclusive(&pdev->dev, NULL);
+	if (IS_ERR(rst)) {
+		ret = dev_err_probe(&pdev->dev, PTR_ERR(rst),
+				    "failed to get reset\n");
+		goto free;
+	}
+
+	ret = reset_control_reset(rst);
+	if (ret) {
+		dev_err(&pdev->dev, "failed to reset\n");
+		goto free;
 	}
 
 	/* Allow the platform setup code to pass in a MAC address. */
@@ -1283,7 +1350,8 @@ static int ethoc_resume(struct platform_device *pdev)
 #endif
 
 static const struct of_device_id ethoc_match[] = {
-	{ .compatible = "opencores,ethoc", },
+	{ .compatible = "bflb,bl808-emac", .data = &ethoc_bl808 },
+	{ .compatible = "opencores,ethoc", .data = &ethoc_opencores },
 	{},
 };
 MODULE_DEVICE_TABLE(of, ethoc_match);
