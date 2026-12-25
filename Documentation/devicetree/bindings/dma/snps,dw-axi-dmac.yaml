@@ -47,6 +47,7 @@ properties:
       - items:
           - enum:
               - altr,agilex5-axi-dma
+              - d-robotics,x5-axi-dma
               - sophgo,cv1800b-axi-dma
               - ultrarisc,dp1000-axi-dma
           - const: snps,axi-dma-1.01a
@@ -88,7 +89,7 @@ properties:
 
   dma-channels:
     minimum: 1
-    maximum: 8
+    maximum: 32
 
   dma-noncoherent: true
 
@@ -116,14 +117,14 @@ properties:
       Channel priority specifier associated with the DMA channels.
     $ref: /schemas/types.yaml#/definitions/uint32-array
     minItems: 1
-    maxItems: 8
+    maxItems: 32
 
   snps,block-size:
     description: |
       Channel block size specifier associated with the DMA channels.
     $ref: /schemas/types.yaml#/definitions/uint32-array
     minItems: 1
-    maxItems: 8
+    maxItems: 32
 
   snps,axi-max-burst-len:
     description: |
