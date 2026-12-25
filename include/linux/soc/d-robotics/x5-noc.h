@@ -24,6 +24,7 @@
 /* A port is identified by its request register and bit, 0 means no port */
 #define X5_NOC_PORT(reg, bit)	(BIT(15) | (reg) << 5 | (bit))
 
+#define X5_NOC_PORT_DSP_DMA	X5_NOC_PORT(0, 9)
 #define X5_NOC_PORT_DMA		X5_NOC_PORT(0, 11)
 #define X5_NOC_PORT_EMMC	X5_NOC_PORT(0, 12)
 #define X5_NOC_PORT_ENET	X5_NOC_PORT(0, 13)

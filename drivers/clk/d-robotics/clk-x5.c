@@ -613,6 +613,8 @@ static const struct x5_gen_desc x5_dsp_gens[] = {
 	       X5_SUBSYS_GEN(0), .flags = CLK_IS_CRITICAL),
 	X5_GEN(X5_DSP_APB_CLK, "dsp_apb_clk", x5_dsp_parents,
 	       X5_SUBSYS_GEN(1), .flags = CLK_IS_CRITICAL),
+	X5_GEN(X5_DSP_DMA_AXI_CLK, "dsp_dma_axi_clk", x5_dsp_parents,
+	       X5_SUBSYS_GEN(4), .noc_port = X5_NOC_PORT_DSP_DMA),
 	X5_I2S_GEN(X5_I2S0_BCLK_GEN, "dsp_i2s0_bclk_gen", X5_SUBSYS_GEN(6), 0),
 	X5_I2S_GEN(X5_I2S0_MCLK_GEN, "dsp_i2s0_mclk_gen", X5_SUBSYS_GEN(7), 0),
 	X5_I2S_GEN(X5_I2S1_BCLK_GEN, "dsp_i2s1_bclk_gen", X5_SUBSYS_GEN(8), 1),
@@ -632,6 +634,7 @@ static const struct x5_div_desc x5_dsp_divs[] = {
 };
 
 static const struct x5_gate_desc x5_dsp_gates[] = {
+	X5_GATE(X5_DSP_DMA_PCLK, "dsp_dma_pclk", X5_DSP_APB_CLK, X5_DSP_GATE, 6),
 	X5_GATE(X5_DSP_GPIO_PCLK, "dsp_gpio_pclk", X5_DSP_APB_CLK, X5_DSP_GATE, 13),
 	/* The secure firmware prints to this UART as well */
 	X5_GATE(X5_DSP_UART_CLK, "dsp_uart_clk", X5_DSP_APB_CLK, X5_DSP_GATE, 14,
@@ -659,7 +662,7 @@ static const struct x5_crm_desc x5_dsp_crm = {
 	.num_gates = ARRAY_SIZE(x5_dsp_gates),
 	.divs = x5_dsp_divs,
 	.num_divs = ARRAY_SIZE(x5_dsp_divs),
-	.num_clks = X5_I2S1_PCLK + 1,
+	.num_clks = X5_DSP_DMA_PCLK + 1,
 	.reset_name = "dsp-reset",
 };
 
@@ -764,10 +767,13 @@ static const struct x5_gen_desc x5_hps_gens[] = {
 	       X5_HPS_GEN(0x40), .noc_port = X5_NOC_PORT_USB2),
 	X5_GEN(X5_HSIO_USB3_AXI_CLK, "usb3_axi_clk", x5_hps_parents,
 	       X5_HPS_GEN(0x41), .noc_port = X5_NOC_PORT_USB3),
+	X5_GEN(X5_DMA_AXI_CLK, "dma_axi_clk", x5_hps_parents,
+	       X5_HPS_GEN(0x46), .noc_port = X5_NOC_PORT_DMA),
 };
 
 static const struct x5_gate_desc x5_hps_gates[] = {
 	X5_GATE(X5_WDT_PCLK, "wdt_pclk", X5_TOP_APB_CLK, X5_TOP_GATE, 4),
+	X5_GATE(X5_DMA_PCLK, "dma_pclk", X5_TOP_APB_CLK, X5_TOP_GATE, 5),
 	X5_GATE(X5_HISPEED_CFG_PCLK, "hispeed_cfg_pclk", X5_TOP_APB_CLK,
 		X5_TOP_GATE, 15, .flags = CLK_IS_CRITICAL),
 
@@ -853,7 +859,7 @@ static const struct x5_crm_desc x5_hps_crm = {
 	.num_gens = ARRAY_SIZE(x5_hps_gens),
 	.gates = x5_hps_gates,
 	.num_gates = ARRAY_SIZE(x5_hps_gates),
-	.num_clks = X5_DC8000_PCLK + 1,
+	.num_clks = X5_DMA_PCLK + 1,
 	.reset_name = "hps-reset",
 };
 
