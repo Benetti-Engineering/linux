@@ -397,6 +397,14 @@
 		};
 	};
 
+	/* Pins 27 and 28 of the 40-pin header */
+	pwm3_cfg: pwm3-cfg {
+		pwm3-pins {
+			pinmux = <X5_PINMUX(X5_LSIO_I2C1_SCL, 3)>,
+				 <X5_PINMUX(X5_LSIO_I2C1_SDA, 3)>;
+		};
+	};
+
 	spi1_cfg: spi1-cfg {
 		spi1-pins {
 			pinmux = <X5_PINMUX(X5_LSIO_SPI1_SCLK, 0)>,
@@ -439,6 +447,12 @@
 
 &power {
 	gpu-supply = <&vdd_gpu>;
+};
+
+&pwm3 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pwm3_cfg>;
+	status = "okay";
 };
 
 &sd {
