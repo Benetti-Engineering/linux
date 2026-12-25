@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * USB host on the Type-C port of Pine64 Ox64
+ *
+ * The board can't switch VBUS: it's shared with the micro-USB port and with
+ * pin 40, so power the board from one of them.
+ *
+ * Copyright (C) 2026 Giulio Benetti <giulio.benetti@benettiengineering.com>
+ */
+
+/dts-v1/;
+/plugin/;
+
+&usb {
+	dr_mode = "host";
+};

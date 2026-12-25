@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Ethernet on Pine64 Ox64 with an RMII PHY wired to the header
+ *
+ * GPIO24 REF_CLK (pin 17), driven by the PHY at 50 MHz
+ * GPIO25 TXD0 (pin 16), GPIO26 TXD1 (pin 20), GPIO30 TX_EN (pin 25)
+ * GPIO27 RXD0 (pin 19), GPIO28 RXD1 (pin 22), GPIO31 CRS_DV (pin 24)
+ * GPIO29 RX_ER (pin 21), GPIO32 MDC (pin 10), GPIO33 MDIO (pin 9)
+ *
+ * Copyright (C) 2026 Giulio Benetti <giulio.benetti@benettiengineering.com>
+ */
+
+/dts-v1/;
+/plugin/;
+
+&{/aliases} {
+	ethernet0 = "/soc/ethernet@20070000";
+};
+
+&emac {
+	pinctrl-names = "default";
+	pinctrl-0 = <&emac_pins>;
+	status = "okay";
+};
+
+&pinctrl {
+	emac_pins: emac-pins {
+		pins = "gpio24", "gpio25", "gpio26", "gpio27", "gpio28",
+		       "gpio29", "gpio30", "gpio31", "gpio32", "gpio33";
+		function = "emac";
+		bias-pull-up;
+		drive-strength = <1>;
+		input-schmitt-enable;
+	};
+};
