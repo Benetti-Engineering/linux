@@ -70,3 +70,17 @@
 	pinctrl-0 = <&uart3_pins>;
 	status = "okay";
 };
+
+/*
+ * The Type-C port has pull-downs on the CC pins, so it's wired as a device.
+ * See bl808-pine64-ox64-usb-host.dtso to use it as a host.
+ */
+&usb {
+	dr_mode = "peripheral";
+	status = "okay";
+};
+
+&usb2_phy {
+	phy-supply = <&vcc_3v3>;
+	status = "okay";
+};
