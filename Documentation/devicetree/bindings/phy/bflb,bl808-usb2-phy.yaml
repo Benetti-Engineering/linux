@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/phy/bflb,bl808-usb2-phy.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Bouffalo Lab BL808 USB 2.0 PHY
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  USB 2.0 OTG PHY of BL808. Its registers are in the power domain controller
+  (PDS). They also select the role that the USB controller sees.
+
+properties:
+  compatible:
+    const: bflb,bl808-usb2-phy
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+    description: 40 MHz crystal
+
+  phy-supply:
+    description: 3.3V supply of the USB pins
+
+  "#phy-cells":
+    const: 0
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - "#phy-cells"
+
+additionalProperties: false
+
+examples:
+  - |
+    phy@2000e500 {
+        compatible = "bflb,bl808-usb2-phy";
+        reg = <0x2000e500 0x8>;
+        clocks = <&xtal>;
+        #phy-cells = <0>;
+    };
