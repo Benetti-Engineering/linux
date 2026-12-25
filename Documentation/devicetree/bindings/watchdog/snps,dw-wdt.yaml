@@ -38,6 +38,7 @@ properties:
               - rockchip,rv1106-wdt
               - rockchip,rv1108-wdt
               - rockchip,rv1126-wdt
+              - rockchip,rv1126b-wdt
           - const: snps,dw-wdt
 
   reg:
