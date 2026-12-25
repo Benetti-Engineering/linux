@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/pwm/d-robotics,x5-pwm.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: D-Robotics X5 PWM controller
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The X5 SoC has four PWM controllers with two channels each, which count
+  their APB clock.
+
+allOf:
+  - $ref: pwm.yaml#
+
+properties:
+  compatible:
+    const: d-robotics,x5-pwm
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+
+  resets:
+    maxItems: 1
+
+  "#pwm-cells":
+    const: 3
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - "#pwm-cells"
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/d-robotics,x5-crm.h>
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+    #include <dt-bindings/reset/d-robotics,x5-crm.h>
+
+    pwm@34140000 {
+        compatible = "d-robotics,x5-pwm";
+        reg = <0x34140000 0x10000>;
+        interrupts = <GIC_SPI 95 IRQ_TYPE_LEVEL_HIGH>;
+        clocks = <&hps_crm X5_LSIO_PWM0_PCLK>;
+        resets = <&hps_crm X5_LSIO_PWM0_RESET>;
+        #pwm-cells = <3>;
+    };
