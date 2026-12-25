@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/spi/bflb,bl808-spi.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Bouffalo Lab BL808 SPI controller
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+allOf:
+  - $ref: spi-controller.yaml#
+
+properties:
+  compatible:
+    const: bflb,bl808-spi
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+
+  resets:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+  - resets
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/bflb,bl808-clk.h>
+    #include <dt-bindings/reset/bflb,bl808-reset.h>
+
+    spi@2000a200 {
+        compatible = "bflb,bl808-spi";
+        reg = <0x2000a200 0x100>;
+        interrupts = <27>;
+        clocks = <&glb CLK_GLB_SPI0>;
+        resets = <&glb RST_GLB_SPI0>;
+        #address-cells = <1>;
+        #size-cells = <0>;
+    };
