@@ -28,6 +28,14 @@
 #define  GLB_UART_CLK_SEL_160M		BIT(7)
 #define  GLB_UART_CLK_EN		4
 #define  GLB_UART_CLK_DIV		0
+#define GLB_I2C_CFG0			0x180
+#define  GLB_I2C_CLK_SEL_XCLK		BIT(25)
+#define  GLB_I2C_CLK_EN			24
+#define  GLB_I2C_CLK_DIV		16
+#define GLB_SPI_CFG0			0x1b0
+#define  GLB_SPI_CLK_SEL_XCLK		BIT(9)
+#define  GLB_SPI_CLK_EN			8
+#define  GLB_SPI_CLK_DIV		0
 #define GLB_ETH_CFG0			0x390
 #define  GLB_ETH_INV_RX_CLK		BIT(10)
 #define  GLB_ETH_INV_TX_CLK		BIT(7)
@@ -37,11 +45,18 @@
 #define  GLB_SDH_CLK_EN			13
 #define  GLB_SDH_CLK_SEL_CPUPLL		BIT(12)
 #define  GLB_SDH_CLK_DIV		9
+#define GLB_PARM_CFG0			0x510
+#define  GLB_SPI0_MASTER_MODE		BIT(12)
+#define  GLB_MM_SPI_MASTER_MODE		BIT(27)
 #define GLB_SWRST_CFG0			0x540
 #define GLB_SWRST_CFG1			0x544
 #define GLB_CGEN_CFG1			0x584
+#define  GLB_CGEN_SFLASH		11
 #define  GLB_CGEN_UART0			16
 #define  GLB_CGEN_UART1			17
+#define  GLB_CGEN_SPI0			18
+#define  GLB_CGEN_I2C0			19
+#define  GLB_CGEN_I2C1			25
 #define  GLB_CGEN_UART2			26
 #define GLB_CGEN_CFG2			0x588
 #define  GLB_CGEN_USB			19
@@ -50,11 +65,20 @@
 
 #define MM_GLB_CLK_CTRL_CPU		0x00
 #define  MM_GLB_XCLK_SEL		10
+#define  MM_GLB_SPI_CLK_SEL_XCLK	BIT(7)
+#define  MM_GLB_I2C_CLK_SEL_XCLK	BIT(6)
 #define  MM_GLB_UART_CLK_SEL		GENMASK(5, 4)
 #define  MM_GLB_UART_CLK_SEL_XCLK	BIT(5)
 #define MM_GLB_CLK_CTRL_PERI		0x10
 #define  MM_GLB_UART0_CLK_DIV		17
 #define  MM_GLB_UART0_CLK_EN		16
+#define  MM_GLB_SPI_CLK_DIV		24
+#define  MM_GLB_SPI_CLK_EN		23
+#define MM_GLB_CLK_CTRL_PERI3		0x18
+/* These are the same for I2C0 in PERI and for I2C1 in PERI3 */
+#define  MM_GLB_I2C_CLK_EN		BIT(9)
+#define  MM_GLB_I2C_DIV_EN		8
+#define  MM_GLB_I2C_CLK_DIV		0
 #define MM_GLB_SW_RESET_MM_PERI		0x44
 
 struct bl808_reset_map {
@@ -80,6 +104,95 @@ struct bl808_clk {
 	struct clk_hw_onecell_data hws;
 };
 
+/* Register a divider followed by a gate, that are in the same register */
+static struct clk_hw *bl808_register_div_gate(struct device *dev,
+					      struct bl808_clk *priv,
+					      const char *name,
+					      const char *div_name,
+					      const struct clk_parent_data *parent,
+					      unsigned int reg, u8 div_shift,
+					      u8 div_width, u8 gate_bit)
+{
+	struct clk_hw *div;
+
+	div = devm_clk_hw_register_divider_parent_data(dev, div_name, parent,
+						       CLK_SET_RATE_GATE,
+						       priv->base + reg,
+						       div_shift, div_width, 0,
+						       &priv->lock);
+	if (IS_ERR(div))
+		return div;
+
+	return devm_clk_hw_register_gate_parent_hw(dev, name, div, 0,
+						   priv->base + reg, gate_bit,
+						   0, &priv->lock);
+}
+
+/* I2C runs from the crystal oscillator, SPI from WIFIPLL */
+static int bl808_glb_i2c_spi_init(struct device *dev, struct bl808_clk *priv)
+{
+	static const struct {
+		const char *name;
+		u8 id;
+		u8 parent;
+		u8 bit;
+	} gates[] = {
+		{ "i2c0", CLK_GLB_I2C0, CLK_GLB_I2C, GLB_CGEN_I2C0 },
+		{ "i2c1", CLK_GLB_I2C1, CLK_GLB_I2C, GLB_CGEN_I2C1 },
+		{ "spi0", CLK_GLB_SPI0, CLK_GLB_SPI, GLB_CGEN_SPI0 },
+	};
+	const struct clk_parent_data xtal = { .index = 0 };
+	struct clk_hw **hws = priv->hws.hws;
+	const struct clk_parent_data pll = { .hw = hws[CLK_GLB_WIFIPLL_DIV6] };
+	unsigned int i;
+	u32 val;
+
+	val = readl(priv->base + GLB_I2C_CFG0);
+	writel(val | GLB_I2C_CLK_SEL_XCLK, priv->base + GLB_I2C_CFG0);
+	val = readl(priv->base + GLB_SPI_CFG0);
+	writel(val & ~GLB_SPI_CLK_SEL_XCLK, priv->base + GLB_SPI_CFG0);
+
+	/* Both SPI controllers are only supported as hosts */
+	val = readl(priv->base + GLB_PARM_CFG0);
+	val |= GLB_SPI0_MASTER_MODE | GLB_MM_SPI_MASTER_MODE;
+	writel(val, priv->base + GLB_PARM_CFG0);
+
+	hws[CLK_GLB_I2C] = bl808_register_div_gate(dev, priv, "i2c", "i2c_div",
+						   &xtal, GLB_I2C_CFG0,
+						   GLB_I2C_CLK_DIV, 8,
+						   GLB_I2C_CLK_EN);
+	if (IS_ERR(hws[CLK_GLB_I2C]))
+		return PTR_ERR(hws[CLK_GLB_I2C]);
+
+	hws[CLK_GLB_SPI] = bl808_register_div_gate(dev, priv, "spi", "spi_div",
+						   &pll, GLB_SPI_CFG0,
+						   GLB_SPI_CLK_DIV, 5,
+						   GLB_SPI_CLK_EN);
+	if (IS_ERR(hws[CLK_GLB_SPI]))
+		return PTR_ERR(hws[CLK_GLB_SPI]);
+
+	for (i = 0; i < ARRAY_SIZE(gates); i++) {
+		struct clk_hw *hw;
+
+		hw = devm_clk_hw_register_gate_parent_hw(dev, gates[i].name,
+							 hws[gates[i].parent], 0,
+							 priv->base + GLB_CGEN_CFG1,
+							 gates[i].bit, 0,
+							 &priv->lock);
+		if (IS_ERR(hw))
+			return PTR_ERR(hw);
+		hws[gates[i].id] = hw;
+	}
+
+	/* The boot ROM selects the clock of the flash, so its rate is unknown */
+	hws[CLK_GLB_SFLASH] =
+		devm_clk_hw_register_gate(dev, "sflash", NULL, 0,
+					  priv->base + GLB_CGEN_CFG1,
+					  GLB_CGEN_SFLASH, 0, &priv->lock);
+
+	return PTR_ERR_OR_ZERO(hws[CLK_GLB_SFLASH]);
+}
+
 /* The UARTs of the MCU domain share the same clock and have a gate each */
 static int bl808_glb_uart_init(struct device *dev, struct bl808_clk *priv)
 {
@@ -94,7 +207,6 @@ static int bl808_glb_uart_init(struct device *dev, struct bl808_clk *priv)
 	};
 	struct clk_parent_data parent = { };
 	struct clk_hw **hws = priv->hws.hws;
-	struct clk_hw *div;
 	unsigned int i;
 	u32 val;
 
@@ -115,20 +227,11 @@ static int bl808_glb_uart_init(struct device *dev, struct bl808_clk *priv)
 		return 0;
 	}
 
-	div = devm_clk_hw_register_divider_parent_data(dev, "uart_div", &parent,
-						       CLK_SET_RATE_GATE,
-						       priv->base + GLB_UART_CFG0,
-						       GLB_UART_CLK_DIV, 3, 0,
-						       &priv->lock);
-	if (IS_ERR(div))
-		return PTR_ERR(div);
-
-	/* No CLK_SET_RATE_PARENT, as the divider is shared */
-	hws[CLK_GLB_UART] =
-		devm_clk_hw_register_gate_parent_hw(dev, "uart", div, 0,
-						    priv->base + GLB_UART_CFG0,
-						    GLB_UART_CLK_EN, 0,
-						    &priv->lock);
+	hws[CLK_GLB_UART] = bl808_register_div_gate(dev, priv, "uart",
+						    "uart_div", &parent,
+						    GLB_UART_CFG0,
+						    GLB_UART_CLK_DIV, 3,
+						    GLB_UART_CLK_EN);
 	if (IS_ERR(hws[CLK_GLB_UART]))
 		return PTR_ERR(hws[CLK_GLB_UART]);
 
@@ -153,6 +256,7 @@ static int bl808_glb_init(struct device *dev, struct bl808_clk *priv)
 	struct clk_hw **hws = priv->hws.hws;
 	struct clk_hw *div;
 	u32 val;
+	int ret;
 
 	/* 40 MHz * 24 = 960 MHz */
 	hws[CLK_GLB_WIFIPLL] =
@@ -229,6 +333,10 @@ static int bl808_glb_init(struct device *dev, struct bl808_clk *priv)
 	if (IS_ERR(hws[CLK_GLB_EMAC_AHB]))
 		return PTR_ERR(hws[CLK_GLB_EMAC_AHB]);
 
+	ret = bl808_glb_i2c_spi_init(dev, priv);
+	if (ret)
+		return ret;
+
 	return bl808_glb_uart_init(dev, priv);
 }
 
@@ -239,11 +347,14 @@ static const struct bl808_reset_map bl808_glb_resets[] = {
 	[RST_GLB_UART0]	= { GLB_SWRST_CFG1, 16 },
 	[RST_GLB_UART1]	= { GLB_SWRST_CFG1, 17 },
 	[RST_GLB_UART2]	= { GLB_SWRST_CFG1, 26 },
+	[RST_GLB_I2C0]	= { GLB_SWRST_CFG1, 19 },
+	[RST_GLB_I2C1]	= { GLB_SWRST_CFG1, 25 },
+	[RST_GLB_SPI0]	= { GLB_SWRST_CFG1, 18 },
 };
 
 static const struct bl808_clk_desc bl808_glb_desc = {
 	.init		= bl808_glb_init,
-	.num_clks	= CLK_GLB_UART2 + 1,
+	.num_clks	= CLK_GLB_SFLASH + 1,
 	.resets		= bl808_glb_resets,
 	.num_resets	= ARRAY_SIZE(bl808_glb_resets),
 };
@@ -254,6 +365,7 @@ static int bl808_mm_glb_init(struct device *dev, struct bl808_clk *priv)
 		[1] = { .index = 0 },
 	};
 	struct clk_hw **hws = priv->hws.hws;
+	struct clk_parent_data xclk = { };
 	struct clk_hw *div, *rc32m;
 	u32 val;
 
@@ -304,16 +416,56 @@ static int bl808_mm_glb_init(struct device *dev, struct bl808_clk *priv)
 						    MM_GLB_UART0_CLK_EN, 0,
 						    &priv->lock);
 
-	return PTR_ERR_OR_ZERO(hws[CLK_MM_UART0]);
+	if (IS_ERR(hws[CLK_MM_UART0]))
+		return PTR_ERR(hws[CLK_MM_UART0]);
+
+	/* As above, take I2C and SPI from the crystal oscillator */
+	val = readl(priv->base + MM_GLB_CLK_CTRL_CPU);
+	val |= MM_GLB_I2C_CLK_SEL_XCLK | MM_GLB_SPI_CLK_SEL_XCLK;
+	writel(val, priv->base + MM_GLB_CLK_CTRL_CPU);
+
+	/* I2C has two gates, before and after the divider: use the second one */
+	val = readl(priv->base + MM_GLB_CLK_CTRL_PERI);
+	writel(val | MM_GLB_I2C_CLK_EN, priv->base + MM_GLB_CLK_CTRL_PERI);
+	val = readl(priv->base + MM_GLB_CLK_CTRL_PERI3);
+	writel(val | MM_GLB_I2C_CLK_EN, priv->base + MM_GLB_CLK_CTRL_PERI3);
+
+	xclk.hw = hws[CLK_MM_XCLK];
+	hws[CLK_MM_I2C0] = bl808_register_div_gate(dev, priv, "mm_i2c0",
+						   "mm_i2c0_div", &xclk,
+						   MM_GLB_CLK_CTRL_PERI,
+						   MM_GLB_I2C_CLK_DIV, 8,
+						   MM_GLB_I2C_DIV_EN);
+	if (IS_ERR(hws[CLK_MM_I2C0]))
+		return PTR_ERR(hws[CLK_MM_I2C0]);
+
+	hws[CLK_MM_I2C1] = bl808_register_div_gate(dev, priv, "mm_i2c1",
+						   "mm_i2c1_div", &xclk,
+						   MM_GLB_CLK_CTRL_PERI3,
+						   MM_GLB_I2C_CLK_DIV, 8,
+						   MM_GLB_I2C_DIV_EN);
+	if (IS_ERR(hws[CLK_MM_I2C1]))
+		return PTR_ERR(hws[CLK_MM_I2C1]);
+
+	hws[CLK_MM_SPI] = bl808_register_div_gate(dev, priv, "mm_spi",
+						  "mm_spi_div", &xclk,
+						  MM_GLB_CLK_CTRL_PERI,
+						  MM_GLB_SPI_CLK_DIV, 8,
+						  MM_GLB_SPI_CLK_EN);
+
+	return PTR_ERR_OR_ZERO(hws[CLK_MM_SPI]);
 }
 
 static const struct bl808_reset_map bl808_mm_glb_resets[] = {
 	[RST_MM_UART0]	= { MM_GLB_SW_RESET_MM_PERI, 2 },
+	[RST_MM_I2C0]	= { MM_GLB_SW_RESET_MM_PERI, 3 },
+	[RST_MM_I2C1]	= { MM_GLB_SW_RESET_MM_PERI, 4 },
+	[RST_MM_SPI]	= { MM_GLB_SW_RESET_MM_PERI, 8 },
 };
 
 static const struct bl808_clk_desc bl808_mm_glb_desc = {
 	.init		= bl808_mm_glb_init,
-	.num_clks	= CLK_MM_UART0 + 1,
+	.num_clks	= CLK_MM_SPI + 1,
 	.resets		= bl808_mm_glb_resets,
 	.num_resets	= ARRAY_SIZE(bl808_mm_glb_resets),
 };
