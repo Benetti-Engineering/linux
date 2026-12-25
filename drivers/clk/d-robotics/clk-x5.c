@@ -116,6 +116,7 @@ struct x5_gen_desc {
 	u8 num_parents;
 	bool noc_nowait;
 	bool read_only;
+	bool cpu;
 };
 
 struct x5_div_desc {
@@ -471,6 +472,140 @@ static const struct clk_ops x5_gen_ops = {
 	.set_parent = x5_gen_set_parent,
 };
 
+/*
+ * The CPU clock has a generator per core, which must all be set alike, and
+ * is followed by the clocks of the cluster peripheral port and of the GIC,
+ * which must stay at a ratio of it that depends on its rate.
+ */
+#define X5_CPU_CORES			8
+#define X5_CPU_PERI_OFFSET		0x160
+#define X5_CPU_GIC_OFFSET		0x200
+
+static const struct {
+	unsigned long rate;
+	u8 peri_div;
+	u8 gic_div;
+} x5_cpu_ratios[] = {
+	{ 1800000000, 4, 6 },
+	{ 1500000000, 3, 5 },
+	{ 1200000000, 3, 4 },
+	{  600000000, 2, 2 },
+	{          0, 1, 1 },
+};
+
+static bool x5_cpu_calc_div(unsigned int div, u32 *val)
+{
+	unsigned int pre, post;
+
+	for (pre = 1; pre <= X5_GEN_PREDIV_MAX; pre++) {
+		post = div / pre;
+		if (pre * post == div && post <= X5_GEN_POSTDIV_MAX) {
+			*val = FIELD_PREP(X5_GEN_PREDIV, pre - 1) |
+			       FIELD_PREP(X5_GEN_POSTDIV, post - 1);
+			return true;
+		}
+	}
+
+	return false;
+}
+
+static int x5_cpu_determine_rate(struct clk_hw *hw, struct clk_rate_request *req)
+{
+	unsigned long best_diff = ULONG_MAX;
+	unsigned int i;
+
+	req->best_parent_hw = NULL;
+
+	for (i = 0; i < clk_hw_get_num_parents(hw); i++) {
+		struct clk_hw *parent = clk_hw_get_parent_by_index(hw, i);
+		unsigned long parent_rate, cur;
+		unsigned int div;
+
+		if (!parent)
+			continue;
+
+		parent_rate = clk_hw_get_rate(parent);
+		if (!parent_rate || !req->rate)
+			continue;
+
+		/* Never go above the requested rate */
+		div = DIV_ROUND_UP(parent_rate, req->rate);
+		if (div > X5_GEN_PREDIV_MAX * X5_GEN_POSTDIV_MAX)
+			continue;
+
+		cur = parent_rate / div;
+		if (req->rate - cur < best_diff) {
+			best_diff = req->rate - cur;
+			req->best_parent_hw = parent;
+			req->best_parent_rate = parent_rate;
+		}
+	}
+
+	if (!req->best_parent_hw)
+		return -EINVAL;
+
+	req->rate -= best_diff;
+
+	return 0;
+}
+
+static int x5_cpu_set_rate_and_parent(struct clk_hw *hw, unsigned long rate,
+				      unsigned long parent_rate, u8 index)
+{
+	const struct x5_gen *gen = hw_to_x5_gen(hw);
+	u32 mask = X5_GEN_MUX | X5_GEN_PREDIV | X5_GEN_POSTDIV;
+	u32 mux = FIELD_PREP(X5_GEN_MUX, gen->desc->parents[index].sel);
+	u32 core, peri, gic;
+	unsigned int div, i;
+
+	if (!rate)
+		return -EINVAL;
+
+	div = DIV_ROUND_CLOSEST(parent_rate, rate);
+	for (i = 0; rate < x5_cpu_ratios[i].rate; i++)
+		;
+
+	if (!x5_cpu_calc_div(div, &core) ||
+	    !x5_cpu_calc_div(div * x5_cpu_ratios[i].peri_div, &peri) ||
+	    !x5_cpu_calc_div(div * x5_cpu_ratios[i].gic_div, &gic))
+		return -EINVAL;
+
+	x5_crm_update_bits(gen->crm, gen->desc->offset + X5_CPU_PERI_OFFSET,
+			   mask, mux | peri);
+	x5_crm_update_bits(gen->crm, gen->desc->offset + X5_CPU_GIC_OFFSET,
+			   mask, mux | gic);
+	for (i = 0; i < X5_CPU_CORES; i++)
+		x5_crm_update_bits(gen->crm, gen->desc->offset + i * 0x20,
+				   mask, mux | core);
+
+	return 0;
+}
+
+static int x5_cpu_set_rate(struct clk_hw *hw, unsigned long rate,
+			   unsigned long parent_rate)
+{
+	return x5_cpu_set_rate_and_parent(hw, rate, parent_rate,
+					  x5_gen_get_parent(hw));
+}
+
+static int x5_cpu_set_parent(struct clk_hw *hw, u8 index)
+{
+	struct clk_hw *parent = clk_hw_get_parent_by_index(hw, index);
+
+	return x5_cpu_set_rate_and_parent(hw, clk_hw_get_rate(hw),
+					  clk_hw_get_rate(parent), index);
+}
+
+static const struct clk_ops x5_cpu_ops = {
+	.is_enabled = x5_gen_is_enabled,
+	.recalc_rate = x5_gen_recalc_rate,
+	.determine_rate = x5_cpu_determine_rate,
+	.set_rate = x5_cpu_set_rate,
+	.set_rate_and_parent = x5_cpu_set_rate_and_parent,
+	.get_parent = x5_gen_get_parent,
+	.set_parent = x5_cpu_set_parent,
+};
+
 static const struct clk_ops x5_gen_ro_ops = {
 	.is_enabled = x5_gen_is_enabled,
 	.recalc_rate = x5_gen_recalc_rate,
@@ -689,6 +824,13 @@ static const struct x5_parent x5_hps_parents[] = {
 	{ X5_PIXEL_PLL_R, 7 },
 };
 
+/* Leave out the PLLs whose rate other users may change */
+static const struct x5_parent x5_cpu_parents[] = {
+	{ X5_EXT_OSC, 0 },
+	{ X5_CPU_PLL_P, 1 }, { X5_CPU_PLL_R, 2 },
+	{ X5_SYS0_PLL_P, 3 },
+};
+
 static const struct x5_parent x5_display_parents[] = {
 	{ X5_EXT_OSC, 0 }, { X5_DISP_PLL_P, 1 }, { X5_PIXEL_PLL_P, 2 },
 	{ X5_DISP_PLL_R, 3 }, { X5_PIXEL_PLL_R, 4 },
@@ -709,9 +851,9 @@ static const struct x5_gen_desc x5_hps_gens[] = {
 	       X5_HPS_GEN(0x03), .flags = CLK_IS_CRITICAL),
 	X5_GEN(X5_TOP_APB_CLK, "top_apb_clk", x5_apb_parents,
 	       X5_HPS_GEN(0x05), .flags = CLK_IS_CRITICAL),
-	/* The CPU clocks cannot be changed without care for the CPU supply */
-	X5_GEN(X5_CPU_CORE_CLK, "cpu_core_clk", x5_hps_parents,
-	       X5_HPS_GEN(0x06), .read_only = true),
+	/* cpufreq changes the CPU core clock along with the CPU supply */
+	X5_GEN(X5_CPU_CORE_CLK, "cpu_core_clk", x5_cpu_parents,
+	       X5_HPS_GEN(0x06), .cpu = true),
 	X5_GEN(X5_CPU_SCLK, "cpu_sclk", x5_hps_parents,
 	       X5_HPS_GEN(0x0e), .read_only = true),
 	X5_GEN(X5_CPU_PCLK, "cpu_pclk", x5_hps_parents,
@@ -908,7 +1050,8 @@ static int x5_crm_register_gen(struct x5_crm *crm, const struct x5_gen_desc *des
 	struct clk_parent_data pdata[ARRAY_SIZE(x5_hps_parents)] = {};
 	struct clk_init_data init = {
 		.name = desc->name,
-		.ops = desc->read_only ? &x5_gen_ro_ops : &x5_gen_ops,
+		.ops = desc->cpu ? &x5_cpu_ops :
+		       desc->read_only ? &x5_gen_ro_ops : &x5_gen_ops,
 		.parent_data = pdata,
 		.num_parents = desc->num_parents,
 		.flags = desc->flags,
