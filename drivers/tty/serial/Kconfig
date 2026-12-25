@@ -1099,6 +1099,28 @@ config SERIAL_BCM63XX_CONSOLE
 	  If you have enabled the serial port on the BCM63xx CPU
 	  you can make it the console by answering Y to this option.
 
+config SERIAL_BL808
+	tristate "Bouffalo Lab BL808 UART support"
+	depends on ARCH_BOUFFALOLAB || COMPILE_TEST
+	depends on COMMON_CLK && HAS_IOMEM && OF
+	select SERIAL_CORE
+	default ARCH_BOUFFALOLAB
+	help
+	  This enables the driver for the UARTs of Bouffalo Lab BL808.
+
+	  To compile this driver as a module, choose M here: the module will
+	  be called bl808_uart.
+
+config SERIAL_BL808_CONSOLE
+	bool "Console on Bouffalo Lab BL808 UART"
+	depends on SERIAL_BL808=y
+	select SERIAL_CORE_CONSOLE
+	select SERIAL_EARLYCON
+	default y
+	help
+	  Say Y here to use a Bouffalo Lab BL808 UART as the system console,
+	  that is named ttyBLx, and as early console.
+
 config SERIAL_GRLIB_GAISLER_APBUART
 	tristate "GRLIB APBUART serial support"
 	depends on OF && SPARC
