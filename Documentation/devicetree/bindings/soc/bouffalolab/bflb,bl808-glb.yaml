@@ -87,7 +87,7 @@ examples:
 
         pinctrl: pinctrl@8c4 {
             compatible = "bflb,bl808-pinctrl";
-            reg = <0x8c4 0xb8>;
+            reg = <0x8c4 0xb8>, <0x154 0x8>;
             interrupt-parent = <&mcu_intc>;
             interrupts = <44>;
             gpio-controller;

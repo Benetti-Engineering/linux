@@ -14,7 +14,9 @@ properties:
     const: bflb,bl808-pinctrl
 
   reg:
-    maxItems: 1
+    items:
+      - description: pin configuration registers
+      - description: UART signal selection registers
 
   interrupts:
     maxItems: 1
@@ -47,7 +49,12 @@ patternProperties:
 
       function:
         enum: [ sdh, spi0, flash, i2c0, i2c1, emac, gpio, pwm0, pwm1, spi1,
-                i2c2, i2c3, uart3 ]
+                i2c2, i2c3, uart3, uart0-rts, uart0-cts, uart0-tx, uart0-rx,
+                uart1-rts, uart1-cts, uart1-tx, uart1-rx, uart2-rts, uart2-cts,
+                uart2-tx, uart2-rx ]
+        description:
+          Two pins whose numbers differ by a multiple of 12 can't have different
+          signals of UART0, UART1 and UART2.
 
       bias-disable: true
       bias-pull-down: true
@@ -84,7 +91,7 @@ examples:
   - |
     pinctrl: pinctrl@200008c4 {
         compatible = "bflb,bl808-pinctrl";
-        reg = <0x200008c4 0xb8>;
+        reg = <0x200008c4 0xb8>, <0x20000154 0x8>;
         interrupts = <44>;
         gpio-controller;
         #gpio-cells = <2>;
