@@ -348,6 +348,23 @@
 			reg = <0x0 0x31040000 0x0 0x100>;
 		};
 
+		dsp_dma: dma-controller@32080000 {
+			compatible = "d-robotics,x5-axi-dma", "snps,axi-dma-1.01a";
+			reg = <0x0 0x32080000 0x0 0x400>;
+			interrupts = <GIC_SPI 147 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&dsp_crm X5_DSP_DMA_AXI_CLK>,
+				 <&dsp_crm X5_DSP_DMA_PCLK>;
+			clock-names = "core-clk", "cfgr-clk";
+			resets = <&dsp_crm X5_DSP_DMA_RESET>;
+			#dma-cells = <1>;
+			dma-channels = <8>;
+			snps,dma-masters = <1>;
+			snps,data-width = <4>;
+			snps,block-size = <4095 4095 4095 4095 4095 4095 4095 4095>;
+			snps,priority = <0 1 2 3 4 5 6 7>;
+			snps,axi-max-burst-len = <16>;
+		};
+
 		i2c7: i2c@320a0000 {
 			compatible = "snps,designware-i2c";
 			reg = <0x0 0x320a0000 0x0 0x10000>;
@@ -362,11 +379,12 @@
 		i2s0: i2s@320b0000 {
 			compatible = "d-robotics,x5-i2s", "snps,designware-i2s";
 			reg = <0x0 0x320b0000 0x0 0x10000>;
-			interrupts = <GIC_SPI 142 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&dsp_crm X5_I2S0_BCLK>,
 				 <&dsp_crm X5_I2S0_PCLK>;
 			clock-names = "i2sclk", "apb";
 			resets = <&dsp_crm X5_DSP_I2S0_RESET>;
+			dmas = <&dsp_dma 27>, <&dsp_dma 26>;
+			dma-names = "tx", "rx";
 			#sound-dai-cells = <0>;
 			status = "disabled";
 		};
@@ -374,11 +392,12 @@
 		i2s1: i2s@320c0000 {
 			compatible = "d-robotics,x5-i2s", "snps,designware-i2s";
 			reg = <0x0 0x320c0000 0x0 0x10000>;
-			interrupts = <GIC_SPI 143 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&dsp_crm X5_I2S1_BCLK>,
 				 <&dsp_crm X5_I2S1_PCLK>;
 			clock-names = "i2sclk", "apb";
 			resets = <&dsp_crm X5_DSP_I2S1_RESET>;
+			dmas = <&dsp_dma 25>, <&dsp_dma 24>;
+			dma-names = "tx", "rx";
 			#sound-dai-cells = <0>;
 			status = "disabled";
 		};
@@ -683,9 +702,66 @@
 			};
 		};
 
+		pwm0: pwm@34140000 {
+			compatible = "d-robotics,x5-pwm";
+			reg = <0x0 0x34140000 0x0 0x10000>;
+			interrupts = <GIC_SPI 95 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&hps_crm X5_LSIO_PWM0_PCLK>;
+			resets = <&hps_crm X5_LSIO_PWM0_RESET>;
+			#pwm-cells = <3>;
+			status = "disabled";
+		};
+
+		pwm1: pwm@34150000 {
+			compatible = "d-robotics,x5-pwm";
+			reg = <0x0 0x34150000 0x0 0x10000>;
+			interrupts = <GIC_SPI 96 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&hps_crm X5_LSIO_PWM1_PCLK>;
+			resets = <&hps_crm X5_LSIO_PWM1_RESET>;
+			#pwm-cells = <3>;
+			status = "disabled";
+		};
+
+		pwm2: pwm@34160000 {
+			compatible = "d-robotics,x5-pwm";
+			reg = <0x0 0x34160000 0x0 0x10000>;
+			interrupts = <GIC_SPI 97 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&hps_crm X5_LSIO_PWM2_PCLK>;
+			resets = <&hps_crm X5_LSIO_PWM2_RESET>;
+			#pwm-cells = <3>;
+			status = "disabled";
+		};
+
+		pwm3: pwm@34170000 {
+			compatible = "d-robotics,x5-pwm";
+			reg = <0x0 0x34170000 0x0 0x10000>;
+			interrupts = <GIC_SPI 98 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&hps_crm X5_LSIO_PWM3_PCLK>;
+			resets = <&hps_crm X5_LSIO_PWM3_RESET>;
+			#pwm-cells = <3>;
+			status = "disabled";
+		};
+
 		lsio_pinctrl: pinctrl@34180000 {
 			compatible = "d-robotics,x5-lsio-pinctrl", "syscon";
 			reg = <0x0 0x34180000 0x0 0x200>;
+		};
+
+		dma: dma-controller@34200000 {
+			compatible = "d-robotics,x5-axi-dma", "snps,axi-dma-1.01a";
+			reg = <0x0 0x34200000 0x0 0x400>;
+			interrupts = <GIC_SPI 56 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&hps_crm X5_DMA_AXI_CLK>, <&hps_crm X5_DMA_PCLK>;
+			clock-names = "core-clk", "cfgr-clk";
+			resets = <&hps_crm X5_DMA_RESET>;
+			#dma-cells = <1>;
+			dma-channels = <12>;
+			snps,dma-masters = <1>;
+			snps,data-width = <4>;
+			snps,block-size = <4095 4095 4095 4095 4095 4095
+					   4095 4095 4095 4095 4095 4095>;
+			snps,priority = <0 1 2 3 4 5 6 7 8 9 10 11>;
+			snps,axi-max-burst-len = <16>;
 		};
 
 		uart5: serial@341a0000 {
