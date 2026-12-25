@@ -12,6 +12,16 @@ config ARCH_ANLOGIC
 	help
 	  This enables support for Anlogic SoC platform hardware.
 
+config ARCH_BOUFFALOLAB
+	bool "Bouffalo Lab SoCs"
+	depends on MMU
+	select ERRATA_THEAD
+	help
+	  This enables support for Bouffalo Lab SoC platform hardware.
+
+	  At the moment it is only BL808, on its 64-bit T-Head C906 core. The
+	  other cores of the SoC are 32-bit, have no MMU, and are not used.
+
 config ARCH_ESWIN
 	bool "ESWIN SoCs"
 	help
