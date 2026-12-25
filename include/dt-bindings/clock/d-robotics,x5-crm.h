@@ -40,6 +40,8 @@
 #define X5_I2S1_BCLK		19
 #define X5_I2S1_MCLK		20
 #define X5_I2S1_PCLK		21
+#define X5_DSP_DMA_AXI_CLK	22
+#define X5_DSP_DMA_PCLK		23
 
 /* HPS CRM */
 #define X5_CPU_PLL_P			0
@@ -145,5 +147,7 @@
 #define X5_DC8000_PIXEL_CLK		99
 #define X5_DC8000_ACLK			100
 #define X5_DC8000_PCLK			101
+#define X5_DMA_AXI_CLK			102
+#define X5_DMA_PCLK			103
 
 #endif /* _DT_BINDINGS_CLOCK_D_ROBOTICS_X5_CRM_H */

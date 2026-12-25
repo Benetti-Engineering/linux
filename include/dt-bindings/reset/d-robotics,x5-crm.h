@@ -18,6 +18,7 @@
 #define X5_DSP_SPI_RESET		3
 #define X5_DSP_I2S0_RESET		4
 #define X5_DSP_I2S1_RESET		5
+#define X5_DSP_DMA_RESET		6
 
 /* HPS CRM */
 #define X5_WDT_RESET			0
@@ -60,5 +61,6 @@
 #define X5_LSIO_PWM3_RESET		37
 #define X5_BT1120_RESET			38
 #define X5_DC8000_RESET			39
+#define X5_DMA_RESET			40
 
 #endif /* _DT_BINDINGS_RESET_D_ROBOTICS_X5_CRM_H */
