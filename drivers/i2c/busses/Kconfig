@@ -502,6 +502,17 @@ config I2C_BCM_KONA
 
 	  If you do not need KONA I2C interface, say N.
 
+config I2C_BL808
+	tristate "Bouffalo Lab BL808 I2C controller"
+	depends on ARCH_BOUFFALOLAB || COMPILE_TEST
+	depends on COMMON_CLK && HAS_IOMEM
+	help
+	  This enables support for the I2C controllers of Bouffalo Lab BL808
+	  SoC.
+
+	  This driver can also be built as a module. If so, the module will be
+	  called i2c-bl808.
+
 config I2C_BRCMSTB
 	tristate "BRCM Settop/DSL I2C controller"
 	depends on ARCH_BCM2835 || ARCH_BCMBCA || ARCH_BRCMSTB || \
