@@ -23,13 +23,20 @@
 #include <dt-bindings/clock/bflb,bl808-clk.h>
 #include <dt-bindings/reset/bflb,bl808-reset.h>
 
+#define GLB_ETH_CFG0			0x390
+#define  GLB_ETH_INV_RX_CLK		BIT(10)
+#define  GLB_ETH_INV_TX_CLK		BIT(7)
+#define  GLB_ETH_INV_REF_CLK_O		BIT(6)
+#define  GLB_ETH_REF_CLK_O		BIT(5)
 #define GLB_SDH_CFG0			0x430
 #define  GLB_SDH_CLK_EN			13
 #define  GLB_SDH_CLK_SEL_CPUPLL		BIT(12)
 #define  GLB_SDH_CLK_DIV		9
 #define GLB_SWRST_CFG0			0x540
 #define GLB_CGEN_CFG2			0x588
+#define  GLB_CGEN_USB			19
 #define  GLB_CGEN_SDH			22
+#define  GLB_CGEN_EMAC			23
 
 #define MM_GLB_CLK_CTRL_CPU		0x00
 #define  MM_GLB_XCLK_SEL		10
@@ -113,17 +120,39 @@ static int bl808_glb_init(struct device *dev, struct bl808_clk *priv)
 		devm_clk_hw_register_gate(dev, "sdh_ahb", NULL, 0,
 					  priv->base + GLB_CGEN_CFG2,
 					  GLB_CGEN_SDH, 0, &priv->lock);
+	if (IS_ERR(hws[CLK_GLB_SDH_AHB]))
+		return PTR_ERR(hws[CLK_GLB_SDH_AHB]);
 
-	return PTR_ERR_OR_ZERO(hws[CLK_GLB_SDH_AHB]);
+	hws[CLK_GLB_USB_AHB] =
+		devm_clk_hw_register_gate(dev, "usb_ahb", NULL, 0,
+					  priv->base + GLB_CGEN_CFG2,
+					  GLB_CGEN_USB, 0, &priv->lock);
+	if (IS_ERR(hws[CLK_GLB_USB_AHB]))
+		return PTR_ERR(hws[CLK_GLB_USB_AHB]);
+
+	/* The RMII reference clock comes from the PHY and is used as it is */
+	val = readl(priv->base + GLB_ETH_CFG0);
+	val &= ~(GLB_ETH_INV_RX_CLK | GLB_ETH_INV_TX_CLK |
+		 GLB_ETH_INV_REF_CLK_O | GLB_ETH_REF_CLK_O);
+	writel(val, priv->base + GLB_ETH_CFG0);
+
+	hws[CLK_GLB_EMAC_AHB] =
+		devm_clk_hw_register_gate(dev, "emac_ahb", NULL, 0,
+					  priv->base + GLB_CGEN_CFG2,
+					  GLB_CGEN_EMAC, 0, &priv->lock);
+
+	return PTR_ERR_OR_ZERO(hws[CLK_GLB_EMAC_AHB]);
 }
 
 static const struct bl808_reset_map bl808_glb_resets[] = {
 	[RST_GLB_SDH]	= { GLB_SWRST_CFG0, 22 },
+	[RST_GLB_USB]	= { GLB_SWRST_CFG0, 19 },
+	[RST_GLB_EMAC]	= { GLB_SWRST_CFG0, 23 },
 };
 
 static const struct bl808_clk_desc bl808_glb_desc = {
 	.init		= bl808_glb_init,
-	.num_clks	= CLK_GLB_SDH_AHB + 1,
+	.num_clks	= CLK_GLB_EMAC_AHB + 1,
 	.resets		= bl808_glb_resets,
 	.num_resets	= ARRAY_SIZE(bl808_glb_resets),
 };
