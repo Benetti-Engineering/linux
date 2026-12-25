@@ -1617,6 +1617,43 @@ static int rk3588_usb2phy_tuning(struct rockchip_usb2phy *rphy)
 	return ret;
 }
 
+static int rv1126b_usb2phy_tuning(struct rockchip_usb2phy *rphy)
+{
+	/* Same analog registers for the otg port and, 0x400 above, the host one */
+	static const unsigned int ports[] = { 0x000, 0x400 };
+	int i, ret;
+
+	for (i = 0; i < ARRAY_SIZE(ports); i++) {
+		/* Always enable the pre-emphasis */
+		ret = regmap_update_bits(rphy->phy_base, ports[i] + 0x00,
+					 GENMASK(2, 0), 0x4);
+		if (ret)
+			return ret;
+
+		/*
+		 * Turn off the differential receiver in suspend mode and set
+		 * the HS eye height.
+		 */
+		ret = regmap_update_bits(rphy->phy_base, ports[i] + 0x30,
+					 GENMASK(6, 4) | BIT(2), 0x5 << 4);
+		if (ret)
+			return ret;
+
+		/* Lower the squelch trigger point */
+		ret = regmap_update_bits(rphy->phy_base, ports[i] + 0x04,
+					 GENMASK(7, 5), 0);
+		if (ret)
+			return ret;
+
+		ret = regmap_update_bits(rphy->phy_base, ports[i] + 0x08,
+					 BIT(0), 0);
+		if (ret)
+			return ret;
+	}
+
+	return 0;
+}
+
 static const struct rockchip_usb2phy_cfg rk3036_phy_cfgs[] = {
 	{
 		.reg = 0x17c,
@@ -2366,6 +2403,57 @@ static const struct rockchip_usb2phy_cfg rv1108_phy_cfgs[] = {
 	{ /* sentinel */ }
 };
 
+static const struct rockchip_usb2phy_cfg rv1126b_phy_cfgs[] = {
+	{
+		.reg = 0x21400000,
+		.num_ports	= 2,
+		.phy_tuning	= rv1126b_usb2phy_tuning,
+		.clkout_ctl	= { 0x10028, 3, 3, 1, 0 },
+		.port_cfgs	= {
+			[USB2PHY_PORT_OTG] = {
+				.phy_sus	= { 0x10020, 8, 0, 0, 0x1d1 },
+				.bvalid_det_en	= { 0x10074, 2, 2, 0, 1 },
+				.bvalid_det_st	= { 0x10078, 2, 2, 0, 1 },
+				.bvalid_det_clr	= { 0x1007c, 2, 2, 0, 1 },
+				.idfall_det_en	= { 0x10074, 5, 5, 0, 1 },
+				.idfall_det_st	= { 0x10078, 5, 5, 0, 1 },
+				.idfall_det_clr	= { 0x1007c, 5, 5, 0, 1 },
+				.idrise_det_en	= { 0x10074, 4, 4, 0, 1 },
+				.idrise_det_st	= { 0x10078, 4, 4, 0, 1 },
+				.idrise_det_clr	= { 0x1007c, 4, 4, 0, 1 },
+				.ls_det_en	= { 0x10074, 0, 0, 0, 1 },
+				.ls_det_st	= { 0x10078, 0, 0, 0, 1 },
+				.ls_det_clr	= { 0x1007c, 0, 0, 0, 1 },
+				.utmi_avalid	= { 0x10110, 1, 1, 0, 1 },
+				.utmi_bvalid	= { 0x10110, 0, 0, 0, 1 },
+				.utmi_id	= { 0x10110, 6, 6, 0, 1 },
+				.utmi_ls	= { 0x10110, 5, 4, 0, 1 },
+			},
+			[USB2PHY_PORT_HOST] = {
+				.phy_sus	= { 0x1001c, 8, 0, 0x1d2, 0x1d1 },
+				.ls_det_en	= { 0x10090, 0, 0, 0, 1 },
+				.ls_det_st	= { 0x10094, 0, 0, 0, 1 },
+				.ls_det_clr	= { 0x10098, 0, 0, 0, 1 },
+				.utmi_ls	= { 0x10110, 13, 12, 0, 1 },
+				.utmi_hstdet	= { 0x10110, 15, 15, 0, 1 },
+			}
+		},
+		.chg_det = {
+			.opmode		= { 0x10020, 3, 0, 5, 1 },
+			.cp_det		= { 0x10110, 19, 19, 0, 1 },
+			.dcp_det	= { 0x10110, 18, 18, 0, 1 },
+			.dp_det		= { 0x10110, 20, 20, 0, 1 },
+			.idm_sink_en	= { 0x1002c, 1, 1, 0, 1 },
+			.idp_sink_en	= { 0x1002c, 0, 0, 0, 1 },
+			.idp_src_en	= { 0x1002c, 2, 2, 0, 1 },
+			.rdm_pdwn_en	= { 0x1002c, 3, 3, 0, 1 },
+			.vdm_src_en	= { 0x1002c, 5, 5, 0, 1 },
+			.vdp_src_en	= { 0x1002c, 4, 4, 0, 1 },
+		},
+	},
+	{ /* sentinel */ }
+};
+
 static const struct of_device_id rockchip_usb2phy_dt_match[] = {
 	{ .compatible = "rockchip,px30-usb2phy", .data = &rk3328_phy_cfgs },
 	{ .compatible = "rockchip,rk3036-usb2phy", .data = &rk3036_phy_cfgs },
@@ -2381,6 +2469,7 @@ static const struct of_device_id rockchip_usb2phy_dt_match[] = {
 	{ .compatible = "rockchip,rk3576-usb2phy", .data = &rk3576_phy_cfgs },
 	{ .compatible = "rockchip,rk3588-usb2phy", .data = &rk3588_phy_cfgs },
 	{ .compatible = "rockchip,rv1108-usb2phy", .data = &rv1108_phy_cfgs },
+	{ .compatible = "rockchip,rv1126b-usb2phy", .data = &rv1126b_phy_cfgs },
 	{}
 };
 MODULE_DEVICE_TABLE(of, rockchip_usb2phy_dt_match);
