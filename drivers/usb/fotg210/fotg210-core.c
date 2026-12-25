@@ -13,6 +13,7 @@
 #include <linux/mfd/syscon.h>
 #include <linux/module.h>
 #include <linux/of.h>
+#include <linux/phy/phy.h>
 #include <linux/platform_device.h>
 #include <linux/pm.h>
 #include <linux/regmap.h>
@@ -176,6 +177,44 @@ static void fotg210_init_peripheral(struct fotg210 *fotg)
 	       fotg->base + FOTG210_OTGISR);
 }
 
+static void fotg210_phy_exit(void *data)
+{
+	struct phy *phy = data;
+
+	phy_power_off(phy);
+	phy_exit(phy);
+}
+
+static int fotg210_phy_init(struct fotg210 *fotg)
+{
+	struct device *dev = fotg->dev;
+	struct phy *phy;
+	int ret;
+
+	phy = devm_phy_optional_get(dev, "usb2-phy");
+	if (IS_ERR(phy))
+		return dev_err_probe(dev, PTR_ERR(phy), "failed to get PHY\n");
+
+	ret = phy_init(phy);
+	if (ret)
+		return dev_err_probe(dev, ret, "failed to init PHY\n");
+
+	ret = phy_set_mode(phy, fotg->mode == USB_DR_MODE_HOST ?
+			   PHY_MODE_USB_HOST : PHY_MODE_USB_DEVICE);
+	if (ret) {
+		phy_exit(phy);
+		return dev_err_probe(dev, ret, "failed to set PHY mode\n");
+	}
+
+	ret = phy_power_on(phy);
+	if (ret) {
+		phy_exit(phy);
+		return dev_err_probe(dev, ret, "failed to power on PHY\n");
+	}
+
+	return devm_add_action_or_reset(dev, fotg210_phy_exit, phy);
+}
+
 static int fotg210_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -207,7 +246,6 @@ static int fotg210_probe(struct platform_device *pdev)
 		return dev_err_probe(dev, ret,
 				     "failed to reset controller\n");
 
-	val = readl(fotg->base + FOTG210_OTGCSR);
 	fotg->mode = usb_get_dr_mode(dev);
 	/* Keep the historical fixed-host default for old device trees. */
 	if (fotg->mode == USB_DR_MODE_UNKNOWN)
@@ -216,6 +254,13 @@ static int fotg210_probe(struct platform_device *pdev)
 	    fotg->mode != USB_DR_MODE_PERIPHERAL)
 		return dev_err_probe(dev, -EINVAL,
 				     "dr_mode must select host or peripheral\n");
+
+	/* The PHY can drive the clock and the ID signal of the controller */
+	ret = fotg210_phy_init(fotg);
+	if (ret)
+		return ret;
+
+	val = readl(fotg->base + FOTG210_OTGCSR);
 
 	if (of_device_is_compatible(dev->of_node, "cortina,gemini-usb")) {
 		fotg->is_fotg210 = true;
