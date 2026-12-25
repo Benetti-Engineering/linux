@@ -299,6 +299,18 @@ config SPI_BL808
 	  This driver can also be built as a module. If so, the module will be
 	  called spi-bl808.
 
+config SPI_BL808_SFLASH
+	tristate "Bouffalo Lab BL808 serial flash controller"
+	depends on ARCH_BOUFFALOLAB || COMPILE_TEST
+	depends on COMMON_CLK && HAS_IOMEM
+	depends on SPI_MEM
+	help
+	  This enables support for the controller of the SPI NOR flash that
+	  Bouffalo Lab BL808 SoC boots from.
+
+	  This driver can also be built as a module. If so, the module will be
+	  called spi-bl808-sflash.
+
 config SPI_BITBANG
 	tristate "Utilities for Bitbanging SPI host controllers"
 	help
