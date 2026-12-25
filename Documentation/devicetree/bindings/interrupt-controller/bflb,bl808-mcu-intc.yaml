@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/interrupt-controller/bflb,bl808-mcu-intc.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Bouffalo Lab BL808 MCU domain interrupt controller
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The interrupts of the peripherals in the MCU domain of BL808 are not wired to
+  the PLIC of its 64-bit core. This controller gathers up to 64 of them into a
+  single PLIC interrupt.
+
+properties:
+  compatible:
+    const: bflb,bl808-mcu-intc
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  interrupt-controller: true
+
+  '#interrupt-cells':
+    const: 1
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - interrupt-controller
+  - '#interrupt-cells'
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    interrupt-controller@20000050 {
+        compatible = "bflb,bl808-mcu-intc";
+        reg = <0x20000050 0x18>;
+        interrupts = <81 IRQ_TYPE_LEVEL_HIGH>;
+        interrupt-controller;
+        #interrupt-cells = <1>;
+    };
