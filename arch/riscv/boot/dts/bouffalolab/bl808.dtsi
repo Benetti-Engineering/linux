@@ -92,6 +92,14 @@
 			};
 		};
 
+		usb2_phy: phy@2000e500 {
+			compatible = "bflb,bl808-usb2-phy";
+			reg = <0x2000e500 0x8>;
+			clocks = <&xtal>;
+			#phy-cells = <0>;
+			status = "disabled";
+		};
+
 		sdhci: mmc@20060000 {
 			compatible = "bflb,bl808-sdhci";
 			reg = <0x20060000 0x200>;
@@ -100,6 +108,30 @@
 			clocks = <&glb CLK_GLB_SDH>, <&glb CLK_GLB_SDH_AHB>;
 			clock-names = "core", "bus";
 			resets = <&glb RST_GLB_SDH>;
+			status = "disabled";
+		};
+
+		emac: ethernet@20070000 {
+			compatible = "bflb,bl808-emac";
+			reg = <0x20070000 0x1000>;
+			interrupt-parent = <&mcu_intc>;
+			interrupts = <24>;
+			clocks = <&glb CLK_GLB_EMAC_AHB>;
+			resets = <&glb RST_GLB_EMAC>;
+			phy-mode = "rmii";
+			status = "disabled";
+		};
+
+		usb: usb@20072000 {
+			compatible = "bflb,bl808-usb", "faraday,fotg210";
+			reg = <0x20072000 0x1000>;
+			interrupt-parent = <&mcu_intc>;
+			interrupts = <21>;
+			clocks = <&glb CLK_GLB_USB_AHB>;
+			clock-names = "PCLK";
+			resets = <&glb RST_GLB_USB>;
+			phys = <&usb2_phy>;
+			phy-names = "usb2-phy";
 			status = "disabled";
 		};
 
