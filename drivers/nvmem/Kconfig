@@ -185,6 +185,17 @@ config NVMEM_BRCM_NVRAM
 	  This driver provides support for Broadcom's NVRAM that can be accessed
 	  using I/O mapping.
 
+config NVMEM_D_ROBOTICS_X5_EFUSE
+	tristate "D-Robotics X5 eFuse support"
+	depends on ARCH_D_ROBOTICS || COMPILE_TEST
+	depends on HAS_IOMEM
+	help
+	  Say y here to read the eFuse shadow registers of the D-Robotics
+	  X5 SoC. They hold, among others, the ADC calibration.
+
+	  This driver can also be built as a module. If so, the module
+	  will be called nvmem-x5-efuse.
+
 config NVMEM_IMX_IIM
 	tristate "i.MX IC Identification Module support"
 	depends on ARCH_MXC || COMPILE_TEST
