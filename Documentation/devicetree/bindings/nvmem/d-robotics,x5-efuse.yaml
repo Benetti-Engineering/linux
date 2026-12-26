@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/nvmem/d-robotics,x5-efuse.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: D-Robotics X5 eFuse
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The X5 SoC copies its non-secure eFuse words into read-only shadow
+  registers at reset. They hold, among others, the ADC calibration.
+
+allOf:
+  - $ref: nvmem.yaml#
+
+properties:
+  compatible:
+    const: d-robotics,x5-efuse
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - clocks
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/d-robotics,x5-crm.h>
+
+    efuse@20301150 {
+        compatible = "d-robotics,x5-efuse";
+        reg = <0x20301150 0x38>;
+        clocks = <&hps_crm X5_SEC_APB_CLK>;
+
+        nvmem-layout {
+            compatible = "fixed-layout";
+            #address-cells = <1>;
+            #size-cells = <1>;
+
+            adc_calib: adc-calib@24 {
+                reg = <0x24 0x4>;
+            };
+        };
+    };
