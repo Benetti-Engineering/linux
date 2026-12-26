@@ -593,5 +593,10 @@
 #define ESP_FUNC_S31_PCNT1_U3_CTRL_CH1_ID		38
 /* SDMMC slot 0 reaches GPIO20-25 through the CNNT dedicated pad path. */
 #define ESP_FUNC_S31_SDMMC_ID				39
+/*
+ * Analog use of a pad (SAR ADC input): no signal is routed. The group also
+ * has to disable the input buffer and the pulls (input-disable, bias-disable).
+ */
+#define ESP_FUNC_S31_ANALOG_ID				40
 
 #endif /* ESP32S31_IOMUX_H */
