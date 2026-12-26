@@ -122,6 +122,9 @@ properties:
       - items:
           - const: x-powers,axp818
           - const: x-powers,axp813
+      - items:
+          - const: x-powers,axp853t
+          - const: x-powers,axp15060
 
   reg:
     maxItems: 1
