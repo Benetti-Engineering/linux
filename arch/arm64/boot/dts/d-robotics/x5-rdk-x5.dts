@@ -148,6 +148,12 @@
 };
 
 &aon_pinctrl {
+	pmic_irq_cfg: pmic-irq-cfg {
+		pmic-irq-pins {
+			pinmux = <X5_PINMUX(X5_AON_GPIO0_PIN3, 0)>;
+		};
+	};
+
 	power_key_cfg: power-key-cfg {
 		power-key-pins {
 			pinmux = <X5_PINMUX(X5_AON_GPIO0_PIN2, 0)>;
@@ -357,6 +363,11 @@
 	pmic@1c {
 		compatible = "d-robotics,hpu3501";
 		reg = <0x1c>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&pmic_irq_cfg>;
+		interrupt-parent = <&aon_gpio>;
+		interrupts = <3 IRQ_TYPE_EDGE_RISING>;
+		wakeup-source;
 
 		regulators {
 			buck2 {
