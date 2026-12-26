@@ -51,13 +51,40 @@
 #define X5_PD_POLL_US			10
 #define X5_PD_TIMEOUT_US		3000
 
+#define X5_PD_MAX_CLKS			2
+
+struct x5_pd_desc {
+	const char *name;
+	u32 pcu;
+	u32 mem_repair;
+	u32 apb;
+	u16 noc_port;
+	/* Clocks which have to run while the domain changes state */
+	const char *clks[X5_PD_MAX_CLKS];
+	const char *supply;
+};
+
 struct x5_pd {
 	struct generic_pm_domain genpd;
+	const struct x5_pd_desc *desc;
 	struct device *dev;
 	void __iomem *base;
 	struct regmap *noc;
 	struct regulator *supply;
-	struct clk_bulk_data clks[2];
+	struct clk_bulk_data clks[X5_PD_MAX_CLKS];
+	int num_clks;
+};
+
+static const struct x5_pd_desc x5_pd_descs[] = {
+	[X5_PD_GPU] = {
+		.name = "gpu",
+		.pcu = X5_PCU_GPU,
+		.mem_repair = X5_MEM_REPAIR_GPU,
+		.apb = X5_NOC_APB_GPU,
+		.noc_port = X5_NOC_PORT_PD_GPU,
+		.clks = { "gpu-apb", "gpu-core" },
+		.supply = "gpu",
+	},
 };
 
 static struct x5_pd *to_x5_pd(struct generic_pm_domain *genpd)
@@ -67,7 +94,7 @@ static struct x5_pd *to_x5_pd(struct generic_pm_domain *genpd)
 
 static int x5_pd_pcu_switch(struct x5_pd *pd, bool on)
 {
-	void __iomem *pcu = pd->base + X5_PCU_GPU;
+	void __iomem *pcu = pd->base + pd->desc->pcu;
 	u32 status = on ? X5_PCU_STATUS_ON : X5_PCU_STATUS_OFF;
 	u32 val;
 
@@ -81,22 +108,23 @@ static int x5_pd_pcu_switch(struct x5_pd *pd, bool on)
 
 static int x5_pd_apb_connect(struct x5_pd *pd, bool connect)
 {
-	u32 target = connect ? X5_NOC_APB_GPU : 0;
+	u32 mask = pd->desc->apb;
+	u32 target = connect ? mask : 0;
 	u32 val;
 	int ret;
 
-	ret = regmap_update_bits(pd->noc, X5_NOC_APB_QREQ, X5_NOC_APB_GPU, target);
+	ret = regmap_update_bits(pd->noc, X5_NOC_APB_QREQ, mask, target);
 	if (ret)
 		return ret;
 
 	return regmap_read_poll_timeout(pd->noc, X5_NOC_APB_QACCEPT, val,
-					(val & X5_NOC_APB_GPU) == target,
+					(val & mask) == target,
 					X5_PD_POLL_US, X5_PD_TIMEOUT_US);
 }
 
 static int x5_pd_wait_mem_repair(struct x5_pd *pd, bool on)
 {
-	u32 mask = X5_MEM_REPAIR_GPU;
+	u32 mask = pd->desc->mem_repair;
 	u32 target;
 	u32 val;
 
@@ -111,7 +139,7 @@ static int x5_pd_wait_mem_repair(struct x5_pd *pd, bool on)
 
 static void x5_pd_set_timings(struct x5_pd *pd)
 {
-	void __iomem *pcu = pd->base + X5_PCU_GPU;
+	void __iomem *pcu = pd->base + pd->desc->pcu;
 
 	writel(X5_PCU_CNT_SCA_TIM_VAL, pcu + X5_PCU_CNT_SCA_TIM);
 	writel(readl(pcu + X5_PCU_PUP_TIM) | X5_PCU_PUP_TIM_VAL, pcu + X5_PCU_PUP_TIM);
@@ -124,12 +152,13 @@ static int x5_pd_power_on(struct generic_pm_domain *genpd)
 	struct x5_pd *pd = to_x5_pd(genpd);
 	int ret;
 
-	ret = regulator_enable(pd->supply);
-	if (ret)
-		return ret;
+	if (pd->supply) {
+		ret = regulator_enable(pd->supply);
+		if (ret)
+			return ret;
+	}
 
-	/* The clocks have to run while the domain changes state */
-	ret = clk_bulk_prepare_enable(ARRAY_SIZE(pd->clks), pd->clks);
+	ret = clk_bulk_prepare_enable(pd->num_clks, pd->clks);
 	if (ret)
 		goto err_regulator;
 
@@ -143,7 +172,7 @@ static int x5_pd_power_on(struct generic_pm_domain *genpd)
 	if (ret)
 		goto err_pcu;
 
-	ret = x5_noc_set_idle(pd->noc, X5_NOC_PORT_PD_GPU, false);
+	ret = x5_noc_set_idle(pd->noc, pd->desc->noc_port, false);
 	if (ret)
 		goto err_apb;
 
@@ -151,20 +180,21 @@ static int x5_pd_power_on(struct generic_pm_domain *genpd)
 	if (ret)
 		goto err_noc;
 
-	clk_bulk_disable_unprepare(ARRAY_SIZE(pd->clks), pd->clks);
+	clk_bulk_disable_unprepare(pd->num_clks, pd->clks);
 
 	return 0;
 
 err_noc:
-	x5_noc_set_idle(pd->noc, X5_NOC_PORT_PD_GPU, true);
+	x5_noc_set_idle(pd->noc, pd->desc->noc_port, true);
 err_apb:
 	x5_pd_apb_connect(pd, false);
 err_pcu:
 	x5_pd_pcu_switch(pd, false);
 err_clk:
-	clk_bulk_disable_unprepare(ARRAY_SIZE(pd->clks), pd->clks);
+	clk_bulk_disable_unprepare(pd->num_clks, pd->clks);
 err_regulator:
-	regulator_disable(pd->supply);
+	if (pd->supply)
+		regulator_disable(pd->supply);
 	dev_err(pd->dev, "failed to power on the %s domain: %d\n", genpd->name, ret);
 
 	return ret;
@@ -175,7 +205,7 @@ static int x5_pd_power_off(struct generic_pm_domain *genpd)
 	struct x5_pd *pd = to_x5_pd(genpd);
 	int ret;
 
-	ret = x5_noc_set_idle(pd->noc, X5_NOC_PORT_PD_GPU, true);
+	ret = x5_noc_set_idle(pd->noc, pd->desc->noc_port, true);
 	if (ret)
 		goto err_noc;
 
@@ -187,14 +217,16 @@ static int x5_pd_power_off(struct generic_pm_domain *genpd)
 	if (ret)
 		goto err_pcu;
 
-	/* Wait for the GPU memory status to clear before removing power. */
+	/* Wait for the memory status to clear before removing power */
 	ret = x5_pd_wait_mem_repair(pd, false);
 	if (ret)
 		goto err_pcu;
 
-	ret = regulator_disable(pd->supply);
-	if (ret)
-		goto err_pcu;
+	if (pd->supply) {
+		ret = regulator_disable(pd->supply);
+		if (ret)
+			goto err_pcu;
+	}
 
 	return 0;
 
@@ -203,68 +235,97 @@ err_pcu:
 err_apb:
 	x5_pd_apb_connect(pd, true);
 err_noc:
-	x5_noc_set_idle(pd->noc, X5_NOC_PORT_PD_GPU, false);
+	x5_noc_set_idle(pd->noc, pd->desc->noc_port, false);
 	dev_err(pd->dev, "failed to power off the %s domain: %d\n", genpd->name, ret);
 
 	return ret;
+}
+
+static int x5_pd_init(struct device *dev, struct x5_pd *pd,
+		      const struct x5_pd_desc *desc)
+{
+	int i, ret;
+
+	pd->desc = desc;
+
+	for (i = 0; i < X5_PD_MAX_CLKS && desc->clks[i]; i++)
+		pd->clks[i].id = desc->clks[i];
+	pd->num_clks = i;
+
+	ret = devm_clk_bulk_get(dev, pd->num_clks, pd->clks);
+	if (ret)
+		return dev_err_probe(dev, ret, "failed to get the %s clocks\n",
+				     desc->name);
+
+	if (desc->supply) {
+		pd->supply = devm_regulator_get(dev, desc->supply);
+		if (IS_ERR(pd->supply))
+			return dev_err_probe(dev, PTR_ERR(pd->supply),
+					     "failed to get the %s supply\n",
+					     desc->name);
+	}
+
+	pd->genpd.name = desc->name;
+	pd->genpd.power_on = x5_pd_power_on;
+	pd->genpd.power_off = x5_pd_power_off;
+
+	/* The boot firmware leaves the domains off */
+	return pm_genpd_init(&pd->genpd, NULL, true);
 }
 
 static int x5_pd_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
 	struct genpd_onecell_data *data;
-	struct x5_pd *pd;
-	int ret;
-
-	pd = devm_kzalloc_obj(dev, *pd);
-	if (!pd)
-		return -ENOMEM;
+	void __iomem *base;
+	struct regmap *noc;
+	struct x5_pd *pds;
+	int i, ret;
 
 	data = devm_kzalloc_obj(dev, *data);
 	if (!data)
 		return -ENOMEM;
 
-	data->num_domains = X5_PD_GPU + 1;
+	data->num_domains = ARRAY_SIZE(x5_pd_descs);
 	data->domains = devm_kcalloc(dev, data->num_domains, sizeof(*data->domains),
 				     GFP_KERNEL);
 	if (!data->domains)
 		return -ENOMEM;
 
-	pd->dev = dev;
-	pd->base = devm_platform_ioremap_resource(pdev, 0);
-	if (IS_ERR(pd->base))
-		return PTR_ERR(pd->base);
+	pds = devm_kcalloc(dev, data->num_domains, sizeof(*pds), GFP_KERNEL);
+	if (!pds)
+		return -ENOMEM;
 
-	pd->noc = syscon_regmap_lookup_by_phandle(dev->of_node, "d-robotics,noc");
-	if (IS_ERR(pd->noc))
-		return dev_err_probe(dev, PTR_ERR(pd->noc),
+	base = devm_platform_ioremap_resource(pdev, 0);
+	if (IS_ERR(base))
+		return PTR_ERR(base);
+
+	noc = syscon_regmap_lookup_by_phandle(dev->of_node, "d-robotics,noc");
+	if (IS_ERR(noc))
+		return dev_err_probe(dev, PTR_ERR(noc),
 				     "failed to get the NoC syscon\n");
 
-	pd->clks[0].id = "gpu-apb";
-	pd->clks[1].id = "gpu-core";
-	ret = devm_clk_bulk_get(dev, ARRAY_SIZE(pd->clks), pd->clks);
-	if (ret)
-		return dev_err_probe(dev, ret, "failed to get the clocks\n");
+	for (i = 0; i < data->num_domains; i++) {
+		pds[i].dev = dev;
+		pds[i].base = base;
+		pds[i].noc = noc;
 
-	pd->supply = devm_regulator_get(dev, "gpu");
-	if (IS_ERR(pd->supply))
-		return dev_err_probe(dev, PTR_ERR(pd->supply),
-				     "failed to get the GPU supply\n");
+		ret = x5_pd_init(dev, &pds[i], &x5_pd_descs[i]);
+		if (ret)
+			goto err_remove;
 
-	pd->genpd.name = "gpu";
-	pd->genpd.power_on = x5_pd_power_on;
-	pd->genpd.power_off = x5_pd_power_off;
-
-	/* The boot firmware leaves the domain off */
-	ret = pm_genpd_init(&pd->genpd, NULL, true);
-	if (ret)
-		return ret;
-
-	data->domains[X5_PD_GPU] = &pd->genpd;
+		data->domains[i] = &pds[i].genpd;
+	}
 
 	ret = of_genpd_add_provider_onecell(dev->of_node, data);
 	if (ret)
-		pm_genpd_remove(&pd->genpd);
+		goto err_remove;
+
+	return 0;
+
+err_remove:
+	while (i--)
+		pm_genpd_remove(&pds[i].genpd);
 
 	return ret;
 }
