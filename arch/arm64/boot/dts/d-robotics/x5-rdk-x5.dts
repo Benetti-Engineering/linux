@@ -97,6 +97,13 @@
 		};
 	};
 
+	vcc_adc: regulator-vcc-adc {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_adc";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+	};
+
 	vcc_sd: regulator-vcc-sd {
 		compatible = "regulator-fixed";
 		regulator-name = "vcc_sd";
@@ -145,6 +152,11 @@
 			clocks = <&dsp_crm X5_I2S0_MCLK>;
 		};
 	};
+};
+
+&adc {
+	vref-supply = <&vcc_adc>;
+	status = "okay";
 };
 
 &aon_pinctrl {
