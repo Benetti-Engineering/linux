@@ -249,6 +249,17 @@ static const struct esp_pin_function esp32s31_functions[] = {
 	 */
 	[ESP_FUNC_S31_ANALOG_ID] = { GPIO_FUNC_GPIO, ESP_FUNC_NONE,
 				     ESP_FUNC_NONE },
+	/* I2S0 providing the clocks: every signal but the data input is an output. */
+	[ESP_FUNC_S31_I2S0_MCLK_ID] = { GPIO_FUNC_GPIO, ESP_FUNC_NONE,
+					I2S0_MCLK_PAD_OUT_IDX },
+	[ESP_FUNC_S31_I2S0_BCK_ID] = { GPIO_FUNC_GPIO, ESP_FUNC_NONE,
+				       I2S0_O_BCK_PAD_OUT_IDX },
+	[ESP_FUNC_S31_I2S0_WS_ID] = { GPIO_FUNC_GPIO, ESP_FUNC_NONE,
+				      I2S0_O_WS_PAD_OUT_IDX },
+	[ESP_FUNC_S31_I2S0_DOUT_ID] = { GPIO_FUNC_GPIO, ESP_FUNC_NONE,
+					I2S0_O_SD_PAD_OUT_IDX },
+	[ESP_FUNC_S31_I2S0_DIN_ID] = { GPIO_FUNC_GPIO, I2S0_I_SD_PAD_IN_IDX,
+				       ESP_FUNC_NONE },
 };
 
 static int esp_s31_matrix_set_in(struct esp_pinctrl *epctl, u32 gpio, u32 signal)

@@ -598,5 +598,14 @@
  * has to disable the input buffer and the pulls (input-disable, bias-disable).
  */
 #define ESP_FUNC_S31_ANALOG_ID				40
+/*
+ * I2S0 as the clock provider: BCK and WS are the outputs of the transmitter,
+ * which the receiver shares inside the controller.
+ */
+#define ESP_FUNC_S31_I2S0_MCLK_ID			41
+#define ESP_FUNC_S31_I2S0_BCK_ID			42
+#define ESP_FUNC_S31_I2S0_WS_ID				43
+#define ESP_FUNC_S31_I2S0_DOUT_ID			44
+#define ESP_FUNC_S31_I2S0_DIN_ID			45
 
 #endif /* ESP32S31_IOMUX_H */
