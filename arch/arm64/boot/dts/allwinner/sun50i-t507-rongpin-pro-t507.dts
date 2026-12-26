@@ -9,8 +9,7 @@
  * DCDC4 (VDD-GPU), BLDO1 (VCC-HDMI), BLDO4 (VCC-PE), CLDO2 (VCC-PG) and
  * CLDO3 (VCC-PI).
  *
- * Not described yet: the HDMI output (the H616 display pipeline is not
- * supported yet), LVDS and the touch panel. The CAN transceiver is not
+ * Not described yet: LVDS and the touch panel. The CAN transceiver is not
  * populated.
  */
 
@@ -43,6 +42,17 @@
 
 	chosen {
 		stdout-path = "serial0:115200n8";
+	};
+
+	connector {
+		compatible = "hdmi-connector";
+		type = "a";
+
+		port {
+			hdmi_con_in: endpoint {
+				remote-endpoint = <&hdmi_out_con>;
+			};
+		};
 	};
 
 	fan: fan {
@@ -201,6 +211,10 @@
 	cpu-supply = <&reg_dcdc2>;
 };
 
+&de {
+	status = "okay";
+};
+
 /* OTG port */
 &ehci0 {
 	status = "okay";
@@ -263,6 +277,17 @@
 &gpu {
 	mali-supply = <&reg_dcdc4>;
 	status = "okay";
+};
+
+&hdmi {
+	hvcc-supply = <&reg_bldo1>;
+	status = "okay";
+};
+
+&hdmi_out {
+	hdmi_out_con: endpoint {
+		remote-endpoint = <&hdmi_con_in>;
+	};
 };
 
 /* RTC behind a level shifter, also on the I2C2 header */
@@ -402,6 +427,13 @@
 	};
 };
 
+/* Backlight PWM of the LVDS connectors */
+&pwm {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pwm0_pin>;
+	status = "okay";
+};
+
 &r_i2c {
 	status = "okay";
 
@@ -437,6 +469,12 @@
 				regulator-max-microvolt = <990000>;
 			};
 
+			reg_bldo1: bldo1 {
+				regulator-name = "vcc-hdmi";
+				regulator-min-microvolt = <1800000>;
+				regulator-max-microvolt = <1800000>;
+			};
+
 			reg_bldo4: bldo4 {
 				regulator-name = "vcc-pe";
 				regulator-min-microvolt = <1800000>;
@@ -459,6 +497,10 @@
 			};
 		};
 	};
+};
+
+&tcon_tv0 {
+	status = "okay";
 };
 
 /* debug console */
