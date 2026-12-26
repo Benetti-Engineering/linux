@@ -7,6 +7,7 @@
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/power/d-robotics,x5-power.h>
 #include <dt-bindings/reset/d-robotics,x5-crm.h>
+#include <dt-bindings/thermal/thermal.h>
 
 / {
 	compatible = "d-robotics,x5";
@@ -325,6 +326,43 @@
 	psci {
 		compatible = "arm,psci-1.0";
 		method = "smc";
+	};
+
+	thermal-zones {
+		cpu-thermal {
+			polling-delay-passive = <1000>;
+			polling-delay = <1000>;
+			thermal-sensors = <&pvt 2>;
+
+			trips {
+				cpu_alert: cpu-alert {
+					temperature = <95000>;
+					hysteresis = <1000>;
+					type = "passive";
+				};
+
+				cpu-crit {
+					temperature = <110000>;
+					hysteresis = <0>;
+					type = "critical";
+				};
+			};
+
+			cooling-maps {
+				map0 {
+					trip = <&cpu_alert>;
+					cooling-device =
+						<&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+						<&cpu1 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+						<&cpu2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+						<&cpu3 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+						<&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+						<&cpu5 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+						<&cpu6 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+						<&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+				};
+			};
+		};
 	};
 
 	timer {
@@ -874,6 +912,18 @@
 			#clock-cells = <1>;
 			#reset-cells = <1>;
 			d-robotics,noc = <&noc>;
+		};
+
+		pvt: temperature-sensor@34240000 {
+			compatible = "moortec,mr75203";
+			reg = <0x0 0x34240000 0x0 0x80>,
+			      <0x0 0x34240080 0x0 0x100>,
+			      <0x0 0x34240180 0x0 0x80>,
+			      <0x0 0x34240400 0x0 0x800>;
+			reg-names = "common", "ts", "pd", "vm";
+			clocks = <&hps_crm X5_PVT_PCLK>;
+			resets = <&hps_crm X5_PVT_RESET>;
+			#thermal-sensor-cells = <1>;
 		};
 
 		watchdog: watchdog@34250000 {
