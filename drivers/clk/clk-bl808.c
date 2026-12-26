@@ -23,6 +23,10 @@
 #include <dt-bindings/clock/bflb,bl808-clk.h>
 #include <dt-bindings/reset/bflb,bl808-reset.h>
 
+#define GLB_ADC_CFG0			0x110
+#define  GLB_ADC_CLK_EN			8
+#define  GLB_ADC_CLK_SEL_XCLK		BIT(7)
+#define  GLB_ADC_CLK_DIV		0
 #define GLB_UART_CFG0			0x150
 #define  GLB_UART_CLK_SEL_XCLK		BIT(22)
 #define  GLB_UART_CLK_SEL_160M		BIT(7)
@@ -53,6 +57,7 @@
 #define GLB_SWRST_CFG2			0x548
 #define  GLB_WDT_RESET_MM_EN		BIT(6)
 #define GLB_CGEN_CFG1			0x584
+#define  GLB_CGEN_GPIP			2
 #define  GLB_CGEN_SEC_ENG		4
 #define  GLB_CGEN_EFUSE			7
 #define  GLB_CGEN_SFLASH		11
@@ -199,7 +204,10 @@ static int bl808_glb_i2c_spi_init(struct device *dev, struct bl808_clk *priv)
 	return PTR_ERR_OR_ZERO(hws[CLK_GLB_SFLASH]);
 }
 
-/* These run from the bus clock, that is not described: the rate is unknown */
+/*
+ * These run from the bus clock, that is not described: the rate is unknown. ADC
+ * has the clock of its converter too.
+ */
 static int bl808_glb_bus_init(struct device *dev, struct bl808_clk *priv)
 {
 	static const struct {
@@ -211,7 +219,10 @@ static int bl808_glb_bus_init(struct device *dev, struct bl808_clk *priv)
 		{ "sec_eng", CLK_GLB_SEC_ENG, GLB_CGEN_SEC_ENG },
 		{ "efuse", CLK_GLB_EFUSE, GLB_CGEN_EFUSE },
 		{ "pwm", CLK_GLB_PWM, GLB_CGEN_PWM },
+		{ "gpip", CLK_GLB_GPIP, GLB_CGEN_GPIP },
 	};
+	const struct clk_parent_data xtal = { .index = 0 };
+	struct clk_hw *div;
 	unsigned int i;
 	u32 val;
 
@@ -233,7 +244,28 @@ static int bl808_glb_bus_init(struct device *dev, struct bl808_clk *priv)
 		priv->hws.hws[gates[i].id] = hw;
 	}
 
-	return 0;
+	/* The other parent is the audio PLL, that nothing starts */
+	val = readl(priv->base + GLB_ADC_CFG0);
+	writel(val & ~BIT(GLB_ADC_CLK_EN), priv->base + GLB_ADC_CFG0);
+	val = (val & ~BIT(GLB_ADC_CLK_EN)) | GLB_ADC_CLK_SEL_XCLK;
+	writel(val, priv->base + GLB_ADC_CFG0);
+
+	div = devm_clk_hw_register_divider_parent_data(dev, "adc_div", &xtal,
+						       CLK_SET_RATE_GATE,
+						       priv->base + GLB_ADC_CFG0,
+						       GLB_ADC_CLK_DIV, 6, 0,
+						       &priv->lock);
+	if (IS_ERR(div))
+		return PTR_ERR(div);
+
+	priv->hws.hws[CLK_GLB_ADC] =
+		devm_clk_hw_register_gate_parent_hw(dev, "adc", div,
+						    CLK_SET_RATE_PARENT,
+						    priv->base + GLB_ADC_CFG0,
+						    GLB_ADC_CLK_EN, 0,
+						    &priv->lock);
+
+	return PTR_ERR_OR_ZERO(priv->hws.hws[CLK_GLB_ADC]);
 }
 
 /* The UARTs of the MCU domain share the same clock and have a gate each */
@@ -400,11 +432,12 @@ static const struct bl808_reset_map bl808_glb_resets[] = {
 	[RST_GLB_TIMER]	= { GLB_SWRST_CFG1, 21 },
 	[RST_GLB_SEC_ENG] = { GLB_SWRST_CFG1, 4 },
 	[RST_GLB_PWM]	= { GLB_SWRST_CFG1, 20 },
+	[RST_GLB_GPIP]	= { GLB_SWRST_CFG1, 2 },
 };
 
 static const struct bl808_clk_desc bl808_glb_desc = {
 	.init		= bl808_glb_init,
-	.num_clks	= CLK_GLB_PWM + 1,
+	.num_clks	= CLK_GLB_ADC + 1,
 	.resets		= bl808_glb_resets,
 	.num_resets	= ARRAY_SIZE(bl808_glb_resets),
 };
