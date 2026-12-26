@@ -1143,6 +1143,17 @@ static int ethoc_probe(struct platform_device *pdev)
 		goto free;
 	}
 
+	/* Allow the platform setup code to adjust MII management bus clock. */
+	if (!eth_clkfreq) {
+		struct clk *clk = devm_clk_get(&pdev->dev, NULL);
+
+		if (!IS_ERR(clk)) {
+			priv->clk = clk;
+			clk_prepare_enable(clk);
+			eth_clkfreq = clk_get_rate(clk);
+		}
+	}
+
 	/* Allow the platform setup code to pass in a MAC address. */
 	if (pdata) {
 		eth_hw_addr_set(netdev, pdata->hwaddr);
@@ -1170,16 +1181,6 @@ static int ethoc_probe(struct platform_device *pdev)
 
 	ethoc_do_set_mac_address(netdev);
 
-	/* Allow the platform setup code to adjust MII management bus clock. */
-	if (!eth_clkfreq) {
-		struct clk *clk = devm_clk_get(&pdev->dev, NULL);
-
-		if (!IS_ERR(clk)) {
-			priv->clk = clk;
-			clk_prepare_enable(clk);
-			eth_clkfreq = clk_get_rate(clk);
-		}
-	}
 	if (eth_clkfreq) {
 		u32 clkdiv = MIIMODER_CLKDIV(eth_clkfreq / 2500000 + 1);
 
