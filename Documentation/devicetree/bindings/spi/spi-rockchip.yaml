@@ -41,6 +41,7 @@ properties:
               - rockchip,rk3576-spi
               - rockchip,rk3588-spi
               - rockchip,rv1126-spi
+              - rockchip,rv1126b-spi
           - const: rockchip,rk3066-spi
 
   reg:
