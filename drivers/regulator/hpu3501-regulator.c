@@ -2,25 +2,23 @@
 /*
  * Regulator driver for the D-Robotics HPU3501 PMIC
  *
- * The HPU3501 has five buck converters and three LDOs, on I2C. LDO 2 has a
- * second voltage selector, which this driver leaves alone. Each output has an 8 bit voltage selector and an enable
- * bit in a shared register. A new voltage selector is only applied by an
- * enabled output, so it is written again once the output is turned on.
+ * The HPU3501 has five buck converters and three LDOs. Each output has an
+ * 8 bit voltage selector and an enable bit in a shared register. LDO 2 has
+ * a second voltage selector, which this driver leaves alone. A voltage
+ * selector is only applied by an enabled output, so it is written again
+ * once the output is turned on.
  */
 
 #include <linux/bits.h>
 #include <linux/err.h>
-#include <linux/i2c.h>
-#include <linux/mod_devicetable.h>
 #include <linux/module.h>
+#include <linux/platform_device.h>
 #include <linux/regmap.h>
 #include <linux/regulator/driver.h>
-#include <linux/regulator/of_regulator.h>
 
 #define HPU3501_ON_OFF			0x10
 #define HPU3501_VSEL(n)			(0x18 + 2 * (n))
 #define HPU3501_LDO3_VSEL		0x27
-#define HPU3501_MAX_REG			0x7f
 
 #define HPU3501_NUM_VOLTAGES		256
 
@@ -117,26 +115,14 @@ static const struct regulator_desc hpu3501_regulators[] = {
 	HPU3501_REG(LDO3, "ldo3", hpu3501_ldo_ranges, HPU3501_LDO3_VSEL, BIT(7)),
 };
 
-static const struct regmap_config hpu3501_regmap_config = {
-	.reg_bits = 8,
-	.val_bits = 8,
-	.max_register = HPU3501_MAX_REG,
-};
-
-static int hpu3501_probe(struct i2c_client *client)
+static int hpu3501_regulator_probe(struct platform_device *pdev)
 {
 	struct regulator_config config = { };
-	struct device *dev = &client->dev;
-	struct regmap *regmap;
+	struct device *dev = &pdev->dev;
 	unsigned int i;
 
-	regmap = devm_regmap_init_i2c(client, &hpu3501_regmap_config);
-	if (IS_ERR(regmap))
-		return dev_err_probe(dev, PTR_ERR(regmap),
-				     "failed to initialize the regmap\n");
-
-	config.dev = dev;
-	config.regmap = regmap;
+	/* The PMIC owns the regmap and the device tree node */
+	config.dev = dev->parent;
 
 	for (i = 0; i < ARRAY_SIZE(hpu3501_regulators); i++) {
 		struct regulator_dev *rdev;
@@ -152,28 +138,15 @@ static int hpu3501_probe(struct i2c_client *client)
 	return 0;
 }
 
-static const struct of_device_id hpu3501_of_match[] = {
-	{ .compatible = "d-robotics,hpu3501" },
-	{ /* sentinel */ }
-};
-MODULE_DEVICE_TABLE(of, hpu3501_of_match);
-
-static const struct i2c_device_id hpu3501_i2c_id[] = {
-	{ "hpu3501" },
-	{ /* sentinel */ }
-};
-MODULE_DEVICE_TABLE(i2c, hpu3501_i2c_id);
-
-static struct i2c_driver hpu3501_driver = {
+static struct platform_driver hpu3501_regulator_driver = {
 	.driver = {
-		.name = "hpu3501",
+		.name = "hpu3501-regulator",
 		.probe_type = PROBE_PREFER_ASYNCHRONOUS,
-		.of_match_table = hpu3501_of_match,
 	},
-	.probe = hpu3501_probe,
-	.id_table = hpu3501_i2c_id,
+	.probe = hpu3501_regulator_probe,
 };
-module_i2c_driver(hpu3501_driver);
+module_platform_driver(hpu3501_regulator_driver);
 
 MODULE_DESCRIPTION("D-Robotics HPU3501 PMIC regulator driver");
 MODULE_LICENSE("GPL");
+MODULE_ALIAS("platform:hpu3501-regulator");

@@ -489,8 +489,9 @@ config REGULATOR_HI6421V600
 
 config REGULATOR_HPU3501
 	tristate "D-Robotics HPU3501 PMIC regulators"
-	depends on I2C && OF
-	select REGMAP_I2C
+	depends on ARCH_D_ROBOTICS || COMPILE_TEST
+	depends on I2C
+	select MFD_HPU3501
 	help
 	  This driver supports the five buck converters and the three LDOs
 	  of the D-Robotics HPU3501 PMIC, which is controlled over I2C. It
