@@ -87,3 +87,9 @@
 	vmmc-supply = <&vcc_sd>;
 	status = "okay";
 };
+
+/* USB Type-A receptacle: host only, VBUS through an always-on power switch. */
+&usb {
+	dr_mode = "host";
+	status = "okay";
+};
