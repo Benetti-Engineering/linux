@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/dma/esp,esp32s31-ahb-dma.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Espressif ESP32-S31 AHB DMA controller
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The AHB DMA controller (GDMA) of the ESP32-S31 has five channel pairs.
+  Each pair has a receive (in) and a transmit (out) half with its own
+  interrupt, and each half can be connected to one peripheral request line.
+
+allOf:
+  - $ref: dma-controller.yaml#
+
+properties:
+  compatible:
+    const: esp,esp32s31-ahb-dma
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    items:
+      - description: Receive half of channel pair 0
+      - description: Receive half of channel pair 1
+      - description: Receive half of channel pair 2
+      - description: Receive half of channel pair 3
+      - description: Receive half of channel pair 4
+      - description: Transmit half of channel pair 0
+      - description: Transmit half of channel pair 1
+      - description: Transmit half of channel pair 2
+      - description: Transmit half of channel pair 3
+      - description: Transmit half of channel pair 4
+
+  interrupt-names:
+    items:
+      - const: in0
+      - const: in1
+      - const: in2
+      - const: in3
+      - const: in4
+      - const: out0
+      - const: out1
+      - const: out2
+      - const: out3
+      - const: out4
+
+  clocks:
+    maxItems: 1
+
+  resets:
+    maxItems: 1
+
+  dma-noncoherent: true
+
+  "#dma-cells":
+    const: 1
+    description:
+      The cell is the peripheral request line, the value the hardware takes
+      in its peripheral select fields. On the ESP32-S31 these are 0 for
+      UHCI0, 1 to 4 for I2S0, 5 to 8 for I2S1, 10 for RMT, 11 and 12 for
+      ASRC0 and ASRC1, 13 for CORDIC and 14 for PVT.
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - interrupt-names
+  - clocks
+  - resets
+  - "#dma-cells"
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/esp32s31.h>
+    #include <dt-bindings/interrupt-controller/irq.h>
+    #include <dt-bindings/reset/esp32s31.h>
+
+    dma-controller@20343000 {
+        compatible = "esp,esp32s31-ahb-dma";
+        reg = <0x20343000 0x1000>;
+        interrupts = <36 IRQ_TYPE_LEVEL_HIGH>,
+                     <37 IRQ_TYPE_LEVEL_HIGH>,
+                     <38 IRQ_TYPE_LEVEL_HIGH>,
+                     <39 IRQ_TYPE_LEVEL_HIGH>,
+                     <40 IRQ_TYPE_LEVEL_HIGH>,
+                     <41 IRQ_TYPE_LEVEL_HIGH>,
+                     <42 IRQ_TYPE_LEVEL_HIGH>,
+                     <43 IRQ_TYPE_LEVEL_HIGH>,
+                     <44 IRQ_TYPE_LEVEL_HIGH>,
+                     <45 IRQ_TYPE_LEVEL_HIGH>;
+        interrupt-names = "in0", "in1", "in2", "in3", "in4",
+                          "out0", "out1", "out2", "out3", "out4";
+        clocks = <&clk ESP_S31_CLK_AHB_DMA>;
+        resets = <&rst ESP_S31_RST_AHB_DMA>;
+        dma-noncoherent;
+        #dma-cells = <1>;
+    };
