@@ -36,17 +36,20 @@
 #define X5_PCU_STATUS_OFF		BIT(1)
 #define X5_PCU_STATUS_ON		BIT(0)
 
+#define X5_PCU_VIDEO			0x680
 #define X5_PCU_GPU			0x780
 
 #define X5_MEM_REPAIR			0x1020
 #define X5_MEM_REPAIR_GO		BIT(19)
 #define X5_MEM_REPAIR_ALL_DONE		BIT(18)
+#define X5_MEM_REPAIR_VIDEO		BIT(14)
 #define X5_MEM_REPAIR_GPU		BIT(16)
 
 /* Low power interface (Q-channel) of the APB slave ports, in the NoC syscon */
 #define X5_NOC_APB_QREQ			0x1000
 #define X5_NOC_APB_QACCEPT		0x1004
 #define X5_NOC_APB_GPU			GENMASK(4, 3)
+#define X5_NOC_APB_VIDEO		GENMASK(16, 15)
 
 #define X5_PD_POLL_US			10
 #define X5_PD_TIMEOUT_US		3000
@@ -84,6 +87,13 @@ static const struct x5_pd_desc x5_pd_descs[] = {
 		.noc_port = X5_NOC_PORT_PD_GPU,
 		.clks = { "gpu-apb", "gpu-core" },
 		.supply = "gpu",
+	},
+	[X5_PD_VIDEO] = {
+		.name = "video",
+		.pcu = X5_PCU_VIDEO,
+		.mem_repair = X5_MEM_REPAIR_VIDEO,
+		.apb = X5_NOC_APB_VIDEO,
+		.noc_port = X5_NOC_PORT_PD_VIDEO,
 	},
 };
 
