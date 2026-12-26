@@ -916,6 +916,7 @@ static const struct x5_gen_desc x5_hps_gens[] = {
 static const struct x5_gate_desc x5_hps_gates[] = {
 	X5_GATE(X5_WDT_PCLK, "wdt_pclk", X5_TOP_APB_CLK, X5_TOP_GATE, 4),
 	X5_GATE(X5_DMA_PCLK, "dma_pclk", X5_TOP_APB_CLK, X5_TOP_GATE, 5),
+	X5_GATE(X5_PVT_PCLK, "pvt_pclk", X5_TOP_APB_CLK, X5_TOP_GATE, 11),
 	X5_GATE(X5_HISPEED_CFG_PCLK, "hispeed_cfg_pclk", X5_TOP_APB_CLK,
 		X5_TOP_GATE, 15, .flags = CLK_IS_CRITICAL),
 
@@ -1001,7 +1002,7 @@ static const struct x5_crm_desc x5_hps_crm = {
 	.num_gens = ARRAY_SIZE(x5_hps_gens),
 	.gates = x5_hps_gates,
 	.num_gates = ARRAY_SIZE(x5_hps_gates),
-	.num_clks = X5_DMA_PCLK + 1,
+	.num_clks = X5_PVT_PCLK + 1,
 	.reset_name = "hps-reset",
 };
 
