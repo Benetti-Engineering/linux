@@ -204,6 +204,20 @@ config EP93XX_DMA
 	help
 	  Enable support for the Cirrus Logic EP93xx M2P/M2M DMA controller.
 
+config ESP32S31_GDMA
+	tristate "Espressif ESP32-S31 AHB DMA support"
+	depends on ARCH_ESPRESSIF || COMPILE_TEST
+	depends on OF
+	select DMA_ENGINE
+	select DMA_VIRTUAL_CHANNELS
+	help
+	  Enable support for the AHB DMA controller (GDMA) of the Espressif
+	  ESP32-S31, which serves peripherals such as I2S. Only cyclic
+	  transfers are supported.
+
+	  To compile this driver as a module, choose M here: the module will be
+	  called esp32s31-gdma.
+
 config FSL_DMA
 	tristate "Freescale Elo series DMA support"
 	depends on FSL_SOC
