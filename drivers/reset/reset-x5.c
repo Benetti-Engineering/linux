@@ -109,6 +109,7 @@ static const struct x5_reset_map x5_hps_resets[] = {
 	[X5_LSIO_PWM1_RESET]	= { BIT(28), X5_LSIO0_RST },
 	[X5_LSIO_PWM2_RESET]	= { BIT(29), X5_LSIO0_RST },
 	[X5_LSIO_PWM3_RESET]	= { BIT(30), X5_LSIO0_RST },
+	[X5_LSIO_ADC_RESET]	= { BIT(0) | BIT(1), X5_LSIO1_RST },
 };
 
 static const struct x5_reset_data x5_aon_reset_data = {
