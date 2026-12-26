@@ -99,6 +99,20 @@
 			};
 		};
 
+		adc: adc@20002000 {
+			compatible = "bflb,bl808-adc";
+			reg = <0x20002000 0x100>, <0x2000f90c 0x30>;
+			reg-names = "gpip", "aon";
+			interrupt-parent = <&mcu_intc>;
+			interrupts = <25>;
+			clocks = <&glb CLK_GLB_GPIP>, <&glb CLK_GLB_ADC>;
+			clock-names = "bus", "adc";
+			resets = <&glb RST_GLB_GPIP>;
+			nvmem-cells = <&adc_calibration>;
+			nvmem-cell-names = "calibration";
+			#io-channel-cells = <1>;
+		};
+
 		trng: rng@20004200 {
 			compatible = "bflb,bl808-trng";
 			reg = <0x20004200 0x100>;
@@ -244,6 +258,10 @@
 
 				mac_address: mac-address@14 {
 					reg = <0x14 0x6>;
+				};
+
+				adc_calibration: calibration@f0 {
+					reg = <0xf0 0x4>;
 				};
 			};
 		};
