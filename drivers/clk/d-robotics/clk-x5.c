@@ -911,6 +911,10 @@ static const struct x5_gen_desc x5_hps_gens[] = {
 	       X5_HPS_GEN(0x41), .noc_port = X5_NOC_PORT_USB3),
 	X5_GEN(X5_DMA_AXI_CLK, "dma_axi_clk", x5_hps_parents,
 	       X5_HPS_GEN(0x46), .noc_port = X5_NOC_PORT_DMA),
+	/* The secure firmware uses it too */
+	X5_GEN(X5_SEC_APB_CLK, "sec_apb_clk", x5_hps_parents,
+	       X5_HPS_GEN(0x43), .flags = CLK_IS_CRITICAL),
+	X5_GEN(X5_LSIO_ADC_CLK, "adc_clk", x5_apb_parents, X5_HPS_GEN(0x4e)),
 };
 
 static const struct x5_gate_desc x5_hps_gates[] = {
@@ -987,6 +991,7 @@ static const struct x5_gate_desc x5_hps_gates[] = {
 	X5_GATE(X5_LSIO_PCLK, "lsio_pclk", X5_TOP_APB_CLK, X5_LSIO0_GATE, 31,
 		.flags = CLK_IS_CRITICAL),
 
+	X5_GATE(X5_LSIO_ADC_PCLK, "adc_pclk", X5_TOP_APB_CLK, X5_LSIO1_GATE, 0),
 	X5_GATE(X5_LSIO_UART5_CLK, "uart5_clk", X5_TOP_APB_CLK, X5_LSIO1_GATE, 2),
 	X5_GATE(X5_LSIO_UART6_CLK, "uart6_clk", X5_TOP_APB_CLK, X5_LSIO1_GATE, 3),
 	X5_GATE(X5_LSIO_UART5_PCLK, "uart5_pclk", X5_TOP_APB_CLK, X5_LSIO1_GATE, 4),
@@ -1002,7 +1007,7 @@ static const struct x5_crm_desc x5_hps_crm = {
 	.num_gens = ARRAY_SIZE(x5_hps_gens),
 	.gates = x5_hps_gates,
 	.num_gates = ARRAY_SIZE(x5_hps_gates),
-	.num_clks = X5_PVT_PCLK + 1,
+	.num_clks = X5_LSIO_ADC_PCLK + 1,
 	.reset_name = "hps-reset",
 };
 
