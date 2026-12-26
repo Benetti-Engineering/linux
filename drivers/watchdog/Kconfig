@@ -2172,6 +2172,18 @@ config ATCWDT200_WATCHDOG
 	  timing. The driver automatically detects the supported IntTime bit-width
 	  and is fully integrated with the Linux Watchdog Framework.
 
+config BL808_WATCHDOG
+	tristate "Bouffalo Lab BL808 watchdog support"
+	depends on ARCH_BOUFFALOLAB || COMPILE_TEST
+	depends on HAS_IOMEM && COMMON_CLK
+	select WATCHDOG_CORE
+	help
+	  Say Y here to support the watchdog of Bouffalo Lab BL808 SoC, that
+	  resets the whole chip.
+
+	  To compile this driver as a module, choose M here: the module will
+	  be called bl808_wdt.
+
 config STARFIVE_WATCHDOG
 	tristate "StarFive Watchdog support"
 	depends on ARCH_STARFIVE || COMPILE_TEST
