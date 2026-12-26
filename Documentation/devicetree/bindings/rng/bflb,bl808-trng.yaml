@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/rng/bflb,bl808-trng.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Bouffalo Lab BL808 true random number generator
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The generator is part of the security engine, and gives 32 random bytes at a
+  time.
+
+properties:
+  compatible:
+    const: bflb,bl808-trng
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - clocks
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/bflb,bl808-clk.h>
+
+    rng@20004200 {
+        compatible = "bflb,bl808-trng";
+        reg = <0x20004200 0x100>;
+        clocks = <&glb CLK_GLB_SEC_ENG>;
+    };
