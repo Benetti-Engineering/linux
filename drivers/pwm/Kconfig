@@ -185,6 +185,17 @@ config PWM_BERLIN
 	  To compile this driver as a module, choose M here: the module
 	  will be called pwm-berlin.
 
+config PWM_BL808
+	tristate "Bouffalo Lab BL808 PWM support"
+	depends on ARCH_BOUFFALOLAB || COMPILE_TEST
+	depends on HAS_IOMEM && COMMON_CLK
+	help
+	  PWM framework driver for Bouffalo Lab BL808 SoC, that has two groups
+	  of four channels.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called pwm-bl808.
+
 config PWM_BRCMSTB
 	tristate "Broadcom STB PWM support"
 	depends on ARCH_BRCMSTB || BMIPS_GENERIC || COMPILE_TEST
