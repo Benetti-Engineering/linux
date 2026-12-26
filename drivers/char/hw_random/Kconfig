@@ -138,6 +138,20 @@ config HW_RANDOM_IPROC_RNG200
 
 	  If unsure, say Y.
 
+config HW_RANDOM_BL808
+	tristate "Bouffalo Lab BL808 Random Number Generator support"
+	depends on ARCH_BOUFFALOLAB || COMPILE_TEST
+	depends on HAS_IOMEM && COMMON_CLK
+	default HW_RANDOM if ARCH_BOUFFALOLAB
+	help
+	  This driver provides kernel-side support for the True Random Number
+	  Generator found on Bouffalo Lab BL808 SoC.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called bl808-trng.
+
+	  If unsure, say Y.
+
 config HW_RANDOM_GEODE
 	tristate "AMD Geode HW Random Number Generator support"
 	depends on (X86_32 || COMPILE_TEST)
