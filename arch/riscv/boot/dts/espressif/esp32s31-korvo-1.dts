@@ -45,6 +45,14 @@
 		drive-open-drain;
 	};
 
+	/* WS2812_CTRL: to the LED through a level shifter to 5 V. */
+	rgb_pins: rgb-pins {
+		pinmux = <ESP_PINMUX(37, ESP_FUNC_S31_RMT_TX0_ID)>;
+
+		bias-disable;
+		drive-strength = <10>;
+	};
+
 	sdmmc_data_pins: sdmmc-data-pins {
 		pinmux = <ESP_PINMUX(20, ESP_FUNC_S31_SDMMC_ID)>,
 			 <ESP_PINMUX(21, ESP_FUNC_S31_SDMMC_ID)>,
@@ -98,6 +106,18 @@
 		reg = <0x14>;
 		touchscreen-size-x = <800>;
 		touchscreen-size-y = <480>;
+	};
+};
+
+&rmt {
+	status = "okay";
+
+	/* WS2812B RGB LED */
+	led@0 {
+		compatible = "esp,esp32s31-rmt-ws2812";
+		reg = <0>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&rgb_pins>;
 	};
 };
 
