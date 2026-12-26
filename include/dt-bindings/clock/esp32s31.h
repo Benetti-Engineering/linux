@@ -56,7 +56,13 @@
 #define ESP_S31_CLK_APB		21
 /* SAR ADC clock, source mux, gate and divider (LP_PERI_CLKRST ADC_CTRL) */
 #define ESP_S31_CLK_ADC		22
+/* I2S0 APB bus clock (HP_SYS_CLKRST I2S0_CTRL0) */
+#define ESP_S31_CLK_I2S0_APB	23
+/* I2S1 APB bus clock (HP_SYS_CLKRST I2S1_CTRL0) */
+#define ESP_S31_CLK_I2S1_APB	24
+/* AHB DMA system clock (HP_SYS_CLKRST AHB_PDMA_CTRL0) */
+#define ESP_S31_CLK_AHB_DMA	25
 
-#define ESP_S31_CLK_NUM		23
+#define ESP_S31_CLK_NUM		26
 
 #endif /* ESP32S31_CLOCK_H */

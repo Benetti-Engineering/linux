@@ -21,9 +21,12 @@
 #include <dt-bindings/clock/esp32s31.h>
 
 /* Peripheral control registers in HP_SYS_CLKRST */
+#define ESP32S31_HP_CLKRST_AHB_PDMA_CTRL0	0x07c
 #define ESP32S31_HP_CLKRST_EMAC_CTRL0	0x0c8
 #define ESP32S31_HP_CLKRST_I2C0_CTRL0	0x0dc
 #define ESP32S31_HP_CLKRST_I2C1_CTRL0	0x0e0
+#define ESP32S31_HP_CLKRST_I2S0_CTRL0	0x0e4
+#define ESP32S31_HP_CLKRST_I2S1_CTRL0	0x0f8
 #define ESP32S31_HP_CLKRST_IOMUX_CTRL0	0x15c
 #define ESP32S31_HP_CLKRST_PCNT_CTRL0	0x138
 #define ESP32S31_HP_CLKRST_SDIO_HOST_CTRL0	0x0c0
@@ -99,6 +102,16 @@
 #define ESP32S31_LP_ADC_DIV_NUM			GENMASK(7, 0)
 #define ESP32S31_LP_ADC_CLK_SEL			GENMASK(29, 28)
 #define ESP32S31_LP_ADC_CLK_EN			BIT(30)
+/*
+ * HP_SYS_CLKRST I2Sn_CTRL0. Only the bus gate is a clock of this provider: the
+ * RX and TX module clocks have a fractional divider that must be programmed in
+ * a fixed order, so the I2S driver owns I2Sn_{RX,TX}_CTRL0 and
+ * I2Sn_{RX,TX}_DIV_CTRL0 through the syscon.
+ */
+#define ESP32S31_I2S_APB_CLK_EN			BIT(0)
+
+/* HP_SYS_CLKRST AHB_PDMA_CTRL0 */
+#define ESP32S31_AHB_PDMA_SYS_CLK_EN		BIT(0)
 
 /* HP_SYS_CLKRST USB_OTGHS_CTRL0 */
 #define ESP32S31_HP_CLKRST_USB_OTGHS_CTRL0	0x0ac
@@ -567,6 +580,26 @@ static const struct esp_clk_desc esp32s31_clk_descs[] = {
 		.parents = esp32s31_adc_parents,
 		.parent_ids = esp32s31_adc_parent_ids,
 		.num_parents = ARRAY_SIZE(esp32s31_adc_parents),
+	},
+	[ESP_S31_CLK_I2S0_APB] = {
+		.name = "i2s0_apb",
+		.reg = ESP32S31_HP_CLKRST_I2S0_CTRL0,
+		.gate = ESP32S31_I2S_APB_CLK_EN,
+		.parent_ids = esp32s31_apb_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_apb_parent_ids),
+	},
+	[ESP_S31_CLK_I2S1_APB] = {
+		.name = "i2s1_apb",
+		.reg = ESP32S31_HP_CLKRST_I2S1_CTRL0,
+		.gate = ESP32S31_I2S_APB_CLK_EN,
+		.parent_ids = esp32s31_apb_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_apb_parent_ids),
+	},
+	/* Parent not modelled: the gate is all the DMA driver needs. */
+	[ESP_S31_CLK_AHB_DMA] = {
+		.name = "ahb_dma",
+		.reg = ESP32S31_HP_CLKRST_AHB_PDMA_CTRL0,
+		.gate = ESP32S31_AHB_PDMA_SYS_CLK_EN,
 	},
 };
 
