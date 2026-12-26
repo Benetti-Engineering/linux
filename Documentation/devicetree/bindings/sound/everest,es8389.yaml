@@ -27,6 +27,14 @@ properties:
     items:
       - const: mclk
 
+  everest,mclk-src:
+    $ref: /schemas/types.yaml#/definitions/uint8
+    description:
+      Pin the internal master clock is taken from. 0 is the MCLK pin, 1 the
+      SCLK pin, for boards that do not route a master clock to the codec.
+    enum: [0, 1]
+    default: 0
+
   "#sound-dai-cells":
     const: 0
 
