@@ -13,9 +13,13 @@ maintainers:
 
 properties:
   compatible:
-    enum:
-      - rockchip,rk3576-rng
-      - rockchip,rk3588-rng
+    oneOf:
+      - enum:
+          - rockchip,rk3576-rng
+          - rockchip,rk3588-rng
+      - items:
+          - const: rockchip,rv1126b-rng
+          - const: rockchip,rk3576-rng
 
   reg:
     maxItems: 1
