@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/rtc/bflb,bl808-rtc.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Bouffalo Lab BL808 RTC
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  Free running 40-bit counter of the hibernate domain, with an alarm. It can't
+  be written, so the time it refers to is kept in the RAM of the same domain.
+
+allOf:
+  - $ref: rtc.yaml#
+
+properties:
+  compatible:
+    const: bflb,bl808-rtc
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: 32 kHz clock
+
+  sram:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      At least 16 bytes reserved for the RTC in the RAM of the hibernate
+      domain.
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+  - sram
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    rtc@2000f000 {
+        compatible = "bflb,bl808-rtc";
+        reg = <0x2000f000 0x20>;
+        interrupts = <51>;
+        clocks = <&f32k>;
+        sram = <&rtc_sram>;
+    };
