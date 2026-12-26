@@ -1538,6 +1538,22 @@
 			status = "disabled";
 		};
 
+		vpu: video-codec@3b000000 {
+			compatible = "d-robotics,x5-wave521cl", "cnm,wave521c";
+			reg = <0x0 0x3b000000 0x0 0x10000>;
+			interrupts = <GIC_SPI 32 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&hps_crm X5_VIDEO_CODEC_CCLK>,
+				 <&hps_crm X5_VIDEO_CODEC_BCLK>,
+				 <&hps_crm X5_VIDEO_CODEC_ACLK>,
+				 <&hps_crm X5_VIDEO_CODEC_PCLK>;
+			assigned-clocks = <&hps_crm X5_VIDEO_CODEC_CORE_CLK>,
+					  <&hps_crm X5_VIDEO_CODEC_BCLK>;
+			assigned-clock-rates = <600000000>, <500000000>;
+			resets = <&hps_crm X5_VIDEO_CODEC_RESET>;
+			power-domains = <&power X5_PD_VIDEO>;
+			status = "disabled";
+		};
+
 		gpu: gpu@3c000000 {
 			compatible = "vivante,gc";
 			reg = <0x0 0x3c000000 0x0 0x10000>;
