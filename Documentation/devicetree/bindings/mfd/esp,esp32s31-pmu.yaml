@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/mfd/esp,esp32s31-pmu.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Espressif ESP32-S31 power management unit registers
+
+description:
+  The PMU register block controls the power domains and the sleep modes of
+  the SoC. It also holds the power and reset controls of some analog
+  blocks, such as the internal configuration bus of the SAR ADC and of the
+  temperature sensor, which their drivers reach by phandle.
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+properties:
+  compatible:
+    items:
+      - const: esp,esp32s31-pmu
+      - const: syscon
+
+  reg:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+
+additionalProperties: false
+
+examples:
+  - |
+    syscon@20704000 {
+        compatible = "esp,esp32s31-pmu", "syscon";
+        reg = <0x20704000 0x400>;
+    };
+
+...

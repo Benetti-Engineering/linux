@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/iio/adc/esp,esp32s31-adc.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Espressif ESP32-S31 SAR ADC
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description: |
+  The ESP32-S31 has two successive approximation ADC units, SAR ADC1 and
+  SAR ADC2, behind one digital controller in the low-power domain. Each unit
+  has eight inputs on fixed pads:
+
+    SAR ADC1 channel 0-7: GPIO42-GPIO49
+    SAR ADC2 channel 0-7: GPIO50-GPIO57
+
+  The inputs form differential pairs, the even channel being the negative
+  side and the odd one the positive side, and each of them can also be
+  measured alone against ground. There is no programmable attenuation: a
+  single-ended input covers 0 V to about 2 V.
+
+  A pad used as an analog input must have its digital input buffer and its
+  pulls disabled.
+
+properties:
+  compatible:
+    const: esp,esp32s31-adc
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: Clock of the digital controller
+
+  resets:
+    maxItems: 1
+
+  esp,pmu:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      Phandle to the PMU register block, which powers and resets the
+      internal configuration bus of the analog part.
+
+  "#io-channel-cells":
+    const: 1
+    description:
+      Input number, 0-7 for channel 0-7 of SAR ADC1 and 8-15 for channel 0-7
+      of SAR ADC2.
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - resets
+  - esp,pmu
+  - "#io-channel-cells"
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/esp32s31.h>
+    #include <dt-bindings/interrupt-controller/irq.h>
+    #include <dt-bindings/reset/esp32s31.h>
+
+    adc@20815000 {
+        compatible = "esp,esp32s31-adc";
+        reg = <0x20815000 0x400>;
+        interrupts = <144 IRQ_TYPE_LEVEL_HIGH>;
+        clocks = <&clk ESP_S31_CLK_ADC>;
+        resets = <&rst ESP_S31_RST_ADC>;
+        esp,pmu = <&pmu>;
+        #io-channel-cells = <1>;
+    };
+
+...
