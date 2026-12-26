@@ -24,6 +24,7 @@ properties:
       - rockchip,rk3576-tsadc
       - rockchip,rk3588-tsadc
       - rockchip,rv1108-tsadc
+      - rockchip,rv1126b-tsadc
 
   reg:
     maxItems: 1
@@ -128,6 +129,7 @@ allOf:
               - rockchip,rk3366-tsadc
               - rockchip,rk3399-tsadc
               - rockchip,rk3568-tsadc
+              - rockchip,rv1126b-tsadc
     then:
       required:
         - rockchip,grf
