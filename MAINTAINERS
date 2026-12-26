@@ -3003,6 +3003,7 @@ F:	Documentation/devicetree/bindings/mfd/d-robotics,hpu3501.yaml
 F:	arch/arm64/boot/dts/d-robotics/
 F:	drivers/clk/d-robotics/
 F:	drivers/gpu/drm/tiny/x5-bt1120.c
+F:	drivers/iio/adc/x5-adc.c
 F:	drivers/net/ethernet/stmicro/stmmac/dwmac-d-robotics.c
 F:	drivers/nvmem/x5-efuse.c
 F:	drivers/pinctrl/pinctrl-x5.c

@@ -766,6 +766,18 @@ config DLN2_ADC
 	  This driver can also be built as a module. If so, the module will be
 	  called adc_dln2.
 
+config D_ROBOTICS_X5_ADC
+	tristate "D-Robotics X5 ADC driver"
+	depends on ARCH_D_ROBOTICS || COMPILE_TEST
+	depends on HAS_IOMEM
+	select MFD_SYSCON
+	help
+	  Say yes here to build support for the 10-bit ADC of the
+	  D-Robotics X5 SoC, with its eight single-ended inputs.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called x5-adc.
+
 config ENVELOPE_DETECTOR
 	tristate "Envelope detector using a DAC and a comparator"
 	help
