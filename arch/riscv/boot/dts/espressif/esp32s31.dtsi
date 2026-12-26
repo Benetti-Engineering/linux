@@ -200,6 +200,36 @@
 		};
 
 		/*
+		 * AHB DMA (GDMA): five channel pairs, each with a receive
+		 * and a transmit half and one interrupt per half. The cell
+		 * is the peripheral request line.
+		 */
+		ahb_dma: dma-controller@20343000 {
+			compatible = "esp,esp32s31-ahb-dma";
+			reg = <0x20343000 0x1000>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_AHB_PDMA_IN_CH0..4, then ETS_AHB_PDMA_OUT_CH0..4 */
+			interrupts = <36 IRQ_TYPE_LEVEL_HIGH>,
+				     <37 IRQ_TYPE_LEVEL_HIGH>,
+				     <38 IRQ_TYPE_LEVEL_HIGH>,
+				     <39 IRQ_TYPE_LEVEL_HIGH>,
+				     <40 IRQ_TYPE_LEVEL_HIGH>,
+				     <41 IRQ_TYPE_LEVEL_HIGH>,
+				     <42 IRQ_TYPE_LEVEL_HIGH>,
+				     <43 IRQ_TYPE_LEVEL_HIGH>,
+				     <44 IRQ_TYPE_LEVEL_HIGH>,
+				     <45 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "in0", "in1", "in2", "in3", "in4",
+					  "out0", "out1", "out2", "out3",
+					  "out4";
+			clocks = <&clk ESP_S31_CLK_AHB_DMA>;
+			resets = <&rst ESP_S31_RST_AHB_DMA>;
+			dma-noncoherent;
+			#dma-cells = <1>;
+			status = "disabled";
+		};
+
+		/*
 		 * HP_SYS_CLKRST. Peripheral clock gates and resets that sit
 		 * outside the peripherals' own register windows.
 		 */
@@ -294,6 +324,27 @@
 			assigned-clocks = <&clk ESP_S31_CLK_I2C0>;
 			assigned-clock-parents = <&xtal_clk>;
 			resets = <&rst ESP_S31_RST_I2C0>;
+			status = "disabled";
+		};
+
+		/*
+		 * The module clocks of the transmitter and of the receiver
+		 * are the four HP_SYS_CLKRST registers from I2S0_RX_CTRL0.
+		 */
+		i2s0: i2s@20387000 {
+			compatible = "esp,esp32s31-i2s";
+			reg = <0x20387000 0x1000>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_I2S0_INTR_SOURCE */
+			interrupts = <6 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ESP_S31_CLK_I2S0_APB>, <&xtal_clk>;
+			clock-names = "apb", "xtal";
+			resets = <&rst ESP_S31_RST_I2S0>;
+			/* I2S0 request line 0, both ways */
+			dmas = <&ahb_dma 1>, <&ahb_dma 1>;
+			dma-names = "tx", "rx";
+			esp,clkrst = <&sysctl 0xe8>;
+			#sound-dai-cells = <0>;
 			status = "disabled";
 		};
 
