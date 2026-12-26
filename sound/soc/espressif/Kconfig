@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-2.0-only
+menu "Espressif"
+	depends on ARCH_ESPRESSIF || COMPILE_TEST
+	depends on HAVE_CLK
+
+config SND_SOC_ESP32S31_I2S
+	tristate "Espressif ESP32-S31 I2S controller"
+	depends on OF
+	depends on MFD_SYSCON
+	select SND_SOC_GENERIC_DMAENGINE_PCM
+	help
+	  Say Y or M if you want to add support for the I2S controllers of
+	  the Espressif ESP32-S31, in the standard two-slot mode with the SoC
+	  providing the clocks. The data goes through the AHB DMA controller,
+	  so ESP32S31_GDMA is needed too.
+
+	  To compile this driver as a module, choose M here: the module will be
+	  called esp32s31-i2s.
+
+endmenu
