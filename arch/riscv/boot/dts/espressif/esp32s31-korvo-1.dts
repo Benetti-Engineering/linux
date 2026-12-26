@@ -11,6 +11,8 @@
 
 /dts-v1/;
 
+#include <dt-bindings/input/input.h>
+
 #include "esp32s31.dtsi"
 
 / {
@@ -20,6 +22,45 @@
 		i2c0 = &i2c0;
 		mmc0 = &sdmmc;
 		serial0 = &uart0;
+	};
+
+	/*
+	 * Four buttons on one resistor ladder, BT_ARRAY_ADC, read on channel 0
+	 * of SAR ADC1. A pressed button sets the line to its nominal voltage
+	 * below; with all of them released the line sits at the 2 V full scale
+	 * of the ADC. adc-keys reports the button whose voltage is the closest
+	 * to the reading, or none when keyup-threshold is closer still.
+	 */
+	adc-keys {
+		compatible = "adc-keys";
+		io-channels = <&adc 0>;
+		io-channel-names = "buttons";
+		keyup-threshold-microvolt = <2000000>;
+		poll-interval = <100>;
+
+		button-volume-up {
+			label = "VOL+";
+			linux,code = <KEY_VOLUMEUP>;
+			press-threshold-microvolt = <380000>;
+		};
+
+		button-volume-down {
+			label = "VOL-";
+			linux,code = <KEY_VOLUMEDOWN>;
+			press-threshold-microvolt = <820000>;
+		};
+
+		button-play {
+			label = "MODE/PLAY";
+			linux,code = <KEY_PLAYPAUSE>;
+			press-threshold-microvolt = <1340000>;
+		};
+
+		button-set {
+			label = "SET";
+			linux,code = <KEY_SETUP>;
+			press-threshold-microvolt = <1870000>;
+		};
 	};
 
 	/* Load switch of the microSD slot, on while SD_CTRL (GPIO39) is low. */
@@ -33,7 +74,22 @@
 	};
 };
 
+/* The button ladder: nothing to configure, the input range is fixed. */
+&adc {
+	pinctrl-names = "default";
+	pinctrl-0 = <&adc_keys_pin>;
+	status = "okay";
+};
+
 &espfunc {
+	/* BT_ARRAY_ADC on GPIO42, channel 0 of SAR ADC1, pulled up on the board. */
+	adc_keys_pin: adc-keys-pin {
+		pinmux = <ESP_PINMUX(42, ESP_FUNC_S31_ANALOG_ID)>;
+
+		input-disable;
+		bias-disable;
+	};
+
 	/* I2C0: SDA on GPIO0 and SCL on GPIO1. */
 	i2c0_pins: i2c0-pins {
 		pinmux = <ESP_PINMUX(0, ESP_FUNC_S31_I2C0_SDA_ID)>,
