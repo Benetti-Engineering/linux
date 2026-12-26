@@ -18,6 +18,8 @@
 #define RST_GLB_I2C0		6
 #define RST_GLB_I2C1		7
 #define RST_GLB_SPI0		8
+#define RST_GLB_TIMER		9
+#define RST_GLB_SEC_ENG		10
 
 /* MM_GLB: resets of the multimedia domain */
 #define RST_MM_UART0		0
