@@ -416,6 +416,18 @@ config RTC_DRV_MAX77686
 	  This driver can also be built as a module. If so, the module
 	  will be called rtc-max77686.
 
+config RTC_DRV_HPU3501
+	tristate "D-Robotics HPU3501 RTC"
+	depends on ARCH_D_ROBOTICS || COMPILE_TEST
+	depends on I2C
+	select MFD_HPU3501
+	help
+	  Enable support for the RTC of the D-Robotics HPU3501 PMIC, used
+	  with the X5 SoC.
+
+	  This driver can also be built as a module, which will be called
+	  rtc-hpu3501.
+
 config RTC_DRV_SPACEMIT_P1
 	tristate "SpacemiT P1 RTC"
 	depends on ARCH_SPACEMIT || COMPILE_TEST
