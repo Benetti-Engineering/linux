@@ -26,6 +26,9 @@
 #define ESP32S31_CNNT_HP_EMAC_CTRL	0x03c
 #define ESP32S31_CNNT_HP_SDMMC_CTRL	0x038
 
+/* Peripheral control registers in LP_PERI_CLKRST */
+#define ESP32S31_LP_PERI_CLKRST_ADC_CTRL	0x020
+
 /*
  * The reset bit shared between IO_MUX and I2C control registers.
  */
@@ -42,10 +45,16 @@
 #define ESP32S31_PCNT0_RST_EN		BIT(1)
 #define ESP32S31_PCNT1_RST_EN		BIT(4)
 #define ESP32S31_SDMMC_RST_EN		BIT(30)
+#define ESP32S31_LP_ADC_RST_EN		BIT(31)
 
+/*
+ * LP_PERI_CLKRST comes from an optional phandle: without it the resets of
+ * that window do not exist.
+ */
 #define ESP32S31_RST_MAP_HP_SYS_CLKRST		0
 #define ESP32S31_RST_MAP_CNNT_SYS		1
-#define ESP32S31_RST_NUM_MAPS			2
+#define ESP32S31_RST_MAP_LP_PERI_CLKRST		2
+#define ESP32S31_RST_NUM_MAPS			3
 
 struct esp_s31_rst_desc {
 	u8 map_idx;
@@ -89,6 +98,11 @@ static const struct esp_s31_rst_desc esp_s31_rst_descs[ESP_S31_RST_NUM] = {
 		.reg = ESP32S31_CNNT_HP_SDMMC_CTRL,
 		.mask = ESP32S31_SDMMC_RST_EN,
 	},
+	[ESP_S31_RST_ADC] = {
+		.map_idx = ESP32S31_RST_MAP_LP_PERI_CLKRST,
+		.reg = ESP32S31_LP_PERI_CLKRST_ADC_CTRL,
+		.mask = ESP32S31_LP_ADC_RST_EN,
+	},
 };
 
 struct esp_s31_reset {
@@ -111,6 +125,8 @@ static int esp_s31_reset_assert(struct reset_controller_dev *rcdev,
 		return -EINVAL;
 
 	d = &esp_s31_rst_descs[id];
+	if (!rst->maps[d->map_idx])
+		return -ENODEV;
 
 	return regmap_update_bits(rst->maps[d->map_idx], d->reg, d->mask, d->mask);
 }
@@ -125,6 +141,8 @@ static int esp_s31_reset_deassert(struct reset_controller_dev *rcdev,
 		return -EINVAL;
 
 	d = &esp_s31_rst_descs[id];
+	if (!rst->maps[d->map_idx])
+		return -ENODEV;
 
 	return regmap_update_bits(rst->maps[d->map_idx], d->reg, d->mask, 0);
 }
@@ -141,6 +159,8 @@ static int esp_s31_reset_status(struct reset_controller_dev *rcdev,
 		return -EINVAL;
 
 	d = &esp_s31_rst_descs[id];
+	if (!rst->maps[d->map_idx])
+		return -ENODEV;
 
 	ret = regmap_read(rst->maps[d->map_idx], d->reg, &val);
 	if (ret)
@@ -181,6 +201,13 @@ static int esp_s31_reset_probe(struct platform_device *pdev)
 		return dev_err_probe(dev, PTR_ERR(map),
 				     "failed to get cnnt-sys regmap\n");
 	rst->maps[ESP32S31_RST_MAP_CNNT_SYS] = map;
+
+	map = syscon_regmap_lookup_by_phandle_optional(dev->of_node,
+						       "esp,lp-peri-clkrst");
+	if (IS_ERR(map))
+		return dev_err_probe(dev, PTR_ERR(map),
+				     "failed to get lp-peri-clkrst regmap\n");
+	rst->maps[ESP32S31_RST_MAP_LP_PERI_CLKRST] = map;
 
 	rst->rcdev.ops = &esp_s31_reset_ops;
 	rst->rcdev.owner = THIS_MODULE;
