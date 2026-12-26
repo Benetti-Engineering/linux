@@ -18,6 +18,8 @@
 };
 
 &emac {
+	nvmem-cells = <&mac_address>;
+	nvmem-cell-names = "mac-address";
 	pinctrl-names = "default";
 	pinctrl-0 = <&emac_pins>;
 	status = "okay";

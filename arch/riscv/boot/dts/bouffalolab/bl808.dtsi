@@ -149,6 +149,18 @@
 			status = "disabled";
 		};
 
+		pwm: pwm@2000a400 {
+			compatible = "bflb,bl808-pwm";
+			reg = <0x2000a400 0x100>;
+			interrupt-parent = <&mcu_intc>;
+			interrupts = <33>;
+			clocks = <&glb CLK_GLB_PWM>, <&xtal>;
+			clock-names = "bus", "xtal";
+			resets = <&glb RST_GLB_PWM>;
+			#pwm-cells = <3>;
+			status = "disabled";
+		};
+
 		wdt: watchdog@2000a500 {
 			compatible = "bflb,bl808-timer";
 			reg = <0x2000a500 0x100>;
@@ -196,6 +208,22 @@
 			clocks = <&xtal>;
 			#phy-cells = <0>;
 			status = "disabled";
+		};
+
+		efuse: efuse@20056000 {
+			compatible = "bflb,bl808-efuse";
+			reg = <0x20056000 0x1000>;
+			clocks = <&glb CLK_GLB_EFUSE>;
+
+			nvmem-layout {
+				compatible = "fixed-layout";
+				#address-cells = <1>;
+				#size-cells = <1>;
+
+				mac_address: mac-address@14 {
+					reg = <0x14 0x6>;
+				};
+			};
 		};
 
 		sdhci: mmc@20060000 {
