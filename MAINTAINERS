@@ -2999,6 +2999,7 @@ L:	linux-arm-kernel@lists.infradead.org (moderated for non-subscribers)
 S:	Maintained
 F:	Documentation/devicetree/bindings/*/d-robotics,x5-*.yaml
 F:	Documentation/devicetree/bindings/arm/d-robotics.yaml
+F:	Documentation/devicetree/bindings/mfd/d-robotics,hpu3501.yaml
 F:	arch/arm64/boot/dts/d-robotics/
 F:	drivers/clk/d-robotics/
 F:	drivers/gpu/drm/tiny/x5-bt1120.c
@@ -3007,6 +3008,7 @@ F:	drivers/pinctrl/pinctrl-x5.c
 F:	drivers/pmdomain/d-robotics/
 F:	drivers/pwm/pwm-x5.c
 F:	drivers/regulator/hpu3501-regulator.c
+F:	drivers/rtc/rtc-hpu3501.c
 F:	drivers/reset/reset-x5.c
 F:	include/dt-bindings/*/d-robotics,x5-*.h
 F:	include/linux/soc/d-robotics/
