@@ -233,6 +233,9 @@ struct rockchip_thermal_data {
 #define TSADCV2_DATA_MASK			0xfff
 #define TSADCV3_DATA_MASK			0x3ff
 #define TSADCV4_DATA_MASK			0x1ff
+#define TSADCV9_DATA_MASK			GENMASK(16, 0)
+#define TSADCV9_DATA_SIGN_BIT			16
+#define TSADCV9_DATA_UNIT			10 /* millicelsius */
 
 #define TSADCV2_HIGHT_INT_DEBOUNCE_COUNT	4
 #define TSADCV2_HIGHT_TSHUT_DEBOUNCE_COUNT	4
@@ -245,6 +248,8 @@ struct rockchip_thermal_data {
 #define TSADCV5_AUTO_PERIOD_HT_TIME		1622 /* 2.5ms */
 #define TSADCV6_AUTO_PERIOD_TIME		5000 /* 2.5ms */
 #define TSADCV6_AUTO_PERIOD_HT_TIME		5000 /* 2.5ms */
+#define TSADCV9_AUTO_PERIOD_TIME		60000 /* 2.5ms */
+#define TSADCV9_AUTO_PERIOD_HT_TIME		60000 /* 2.5ms */
 
 #define TSADCV2_USER_INTER_PD_SOC		0x340 /* 13 clocks */
 #define TSADCV5_USER_INTER_PD_SOC		0xfc0 /* 97us, at least 90us */
@@ -267,6 +272,14 @@ struct rockchip_thermal_data {
 #define RK3588_GRF0_TSADC_SHUT_2CRU		(0x30003 << 10)
 #define RK3588_GRF0_TSADC_SHUT_2GPIO		(0x70007 << 12)
 
+/* The upper half of the registers is the write enable mask */
+#define RV1126B_GRF_TSADC_CON0			0x0050
+#define RV1126B_GRF_TSADC_CON0_CLEAR		(0x8078 << 16)
+#define RV1126B_GRF_TSADC_CON1			0x0054
+#define RV1126B_GRF_TSADC_UNLOCK_KEY		(0xff00a5 << 0)
+#define RV1126B_GRF_TSADC_UNLOCK_SET		(0x10001 << 8)
+#define RV1126B_GRF_TSADC_UNLOCK_CLEAR		(0x10000 << 8)
+
 #define GRF_SARADC_TESTBIT_ON			(0x10001 << 2)
 #define GRF_TSADC_TESTBIT_H_ON			(0x10001 << 2)
 #define GRF_TSADC_VCM_EN_L			(0x10001 << 7)
@@ -275,6 +288,7 @@ struct rockchip_thermal_data {
 #define GRF_CON_TSADC_CH_INV			(0x10001 << 1)
 
 
+#define RK_MIN_TEMP				(-60000)
 #define RK_MAX_TEMP				(180000)
 
 /**
@@ -863,6 +877,30 @@ static void rk_tsadcv8_initialize(struct regmap *grf, void __iomem *regs,
 			       regs + TSADCV2_AUTO_CON);
 }
 
+static void rk_tsadcv9_initialize(struct regmap *grf, void __iomem *regs,
+				  enum tshut_polarity tshut_polarity)
+{
+	u32 val = TSADCV2_AUTO_TSHUT_POLARITY_MASK;
+
+	/* Leave the bias and the offset of the sensor at their defaults */
+	regmap_write(grf, RV1126B_GRF_TSADC_CON0, RV1126B_GRF_TSADC_CON0_CLEAR);
+	regmap_write(grf, RV1126B_GRF_TSADC_CON1, RV1126B_GRF_TSADC_UNLOCK_KEY);
+	regmap_write(grf, RV1126B_GRF_TSADC_CON1, RV1126B_GRF_TSADC_UNLOCK_SET);
+	regmap_write(grf, RV1126B_GRF_TSADC_CON1, RV1126B_GRF_TSADC_UNLOCK_CLEAR);
+
+	writel_relaxed(TSADCV9_AUTO_PERIOD_TIME, regs + TSADCV3_AUTO_PERIOD);
+	writel_relaxed(TSADCV9_AUTO_PERIOD_HT_TIME,
+		       regs + TSADCV3_AUTO_PERIOD_HT);
+	writel_relaxed(TSADCV2_HIGHT_INT_DEBOUNCE_COUNT,
+		       regs + TSADCV3_HIGHT_INT_DEBOUNCE);
+	writel_relaxed(TSADCV2_HIGHT_TSHUT_DEBOUNCE_COUNT,
+		       regs + TSADCV3_HIGHT_TSHUT_DEBOUNCE);
+
+	if (tshut_polarity == TSHUT_HIGH_ACTIVE)
+		val |= TSADCV2_AUTO_TSHUT_POLARITY_HIGH;
+	writel_relaxed(val, regs + TSADCV2_AUTO_CON);
+}
+
 static void rk_tsadcv2_irq_ack(void __iomem *regs)
 {
 	u32 val;
@@ -955,6 +993,18 @@ static int rk_tsadcv4_get_temp(const struct chip_tsadc_table *table,
 	val = readl_relaxed(regs + TSADCV3_DATA(chn));
 
 	return rk_tsadcv2_code_to_temp(table, val, temp);
+}
+
+/* The controller reports a signed temperature, there is no code table */
+static int rk_tsadcv9_get_temp(const struct chip_tsadc_table *table,
+			       int chn, void __iomem *regs, int *temp)
+{
+	u32 val;
+
+	val = readl_relaxed(regs + TSADCV3_DATA(chn));
+	*temp = sign_extend32(val, TSADCV9_DATA_SIGN_BIT) * TSADCV9_DATA_UNIT;
+
+	return 0;
 }
 
 static int rk_tsadcv2_alarm_temp(const struct chip_tsadc_table *table,
@@ -1050,6 +1100,57 @@ static int rk_tsadcv3_tshut_temp(const struct chip_tsadc_table *table,
 	writel_relaxed(tshut_value, regs + TSADCV3_COMP_SHUT(chn));
 
 	/* TSHUT will be valid */
+	writel_relaxed(TSADCV3_AUTO_SRC_EN(chn) | TSADCV3_AUTO_SRC_EN_MASK(chn),
+		       regs + TSADCV3_AUTO_SRC_CON);
+
+	return 0;
+}
+
+static int rk_tsadcv9_temp_to_data(int temp, u32 *data)
+{
+	if (temp < RK_MIN_TEMP || temp > RK_MAX_TEMP)
+		return -ERANGE;
+
+	*data = (temp / TSADCV9_DATA_UNIT) & TSADCV9_DATA_MASK;
+
+	return 0;
+}
+
+static int rk_tsadcv9_alarm_temp(const struct chip_tsadc_table *table,
+				 int chn, void __iomem *regs, int temp)
+{
+	u32 data;
+	int ret;
+
+	/* No trip point above the current temperature */
+	if (temp == INT_MAX) {
+		writel_relaxed(TSADCV2_INT_SRC_EN_MASK(chn),
+			       regs + TSADCV3_HT_INT_EN);
+		return 0;
+	}
+
+	ret = rk_tsadcv9_temp_to_data(temp, &data);
+	if (ret)
+		return ret;
+
+	writel_relaxed(data, regs + TSADCV3_COMP_INT(chn));
+	writel_relaxed(TSADCV2_INT_SRC_EN(chn) | TSADCV2_INT_SRC_EN_MASK(chn),
+		       regs + TSADCV3_HT_INT_EN);
+
+	return 0;
+}
+
+static int rk_tsadcv9_tshut_temp(const struct chip_tsadc_table *table,
+				 int chn, void __iomem *regs, int temp)
+{
+	u32 data;
+	int ret;
+
+	ret = rk_tsadcv9_temp_to_data(temp, &data);
+	if (ret)
+		return ret;
+
+	writel_relaxed(data, regs + TSADCV3_COMP_SHUT(chn));
 	writel_relaxed(TSADCV3_AUTO_SRC_EN(chn) | TSADCV3_AUTO_SRC_EN_MASK(chn),
 		       regs + TSADCV3_AUTO_SRC_CON);
 
@@ -1351,6 +1452,23 @@ static const struct rockchip_tsadc_chip rk3588_tsadc_data = {
 	},
 };
 
+static const struct rockchip_tsadc_chip rv1126b_tsadc_data = {
+	/* cpu */
+	.chn_offset = 0,
+	.chn_num = 1, /* one channel for tsadc */
+	.grf_required = true,
+	.tshut_mode = TSHUT_MODE_CRU, /* default TSHUT via CRU */
+	.tshut_polarity = TSHUT_LOW_ACTIVE, /* default TSHUT LOW ACTIVE */
+	.tshut_temp = 95000,
+	.initialize = rk_tsadcv9_initialize,
+	.irq_ack = rk_tsadcv4_irq_ack,
+	.control = rk_tsadcv4_control,
+	.get_temp = rk_tsadcv9_get_temp,
+	.set_alarm_temp = rk_tsadcv9_alarm_temp,
+	.set_tshut_temp = rk_tsadcv9_tshut_temp,
+	.set_tshut_mode = rk_tsadcv4_tshut_mode,
+};
+
 static const struct of_device_id of_rockchip_thermal_match[] = {
 	{	.compatible = "rockchip,px30-tsadc",
 		.data = (void *)&px30_tsadc_data,
@@ -1394,6 +1512,10 @@ static const struct of_device_id of_rockchip_thermal_match[] = {
 	{
 		.compatible = "rockchip,rk3588-tsadc",
 		.data = (void *)&rk3588_tsadc_data,
+	},
+	{
+		.compatible = "rockchip,rv1126b-tsadc",
+		.data = (void *)&rv1126b_tsadc_data,
 	},
 	{ /* end */ },
 };
