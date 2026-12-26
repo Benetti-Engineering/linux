@@ -915,6 +915,10 @@ static const struct x5_gen_desc x5_hps_gens[] = {
 	X5_GEN(X5_SEC_APB_CLK, "sec_apb_clk", x5_hps_parents,
 	       X5_HPS_GEN(0x43), .flags = CLK_IS_CRITICAL),
 	X5_GEN(X5_LSIO_ADC_CLK, "adc_clk", x5_apb_parents, X5_HPS_GEN(0x4e)),
+	X5_GEN(X5_VIDEO_CODEC_CORE_CLK, "codec_core_clk", x5_hps_parents,
+	       X5_HPS_GEN(0x30)),
+	X5_GEN(X5_VIDEO_CODEC_BCLK, "codec_bclk", x5_hps_parents,
+	       X5_HPS_GEN(0x31), .noc_port = X5_NOC_PORT_VIDEO),
 };
 
 static const struct x5_gate_desc x5_hps_gates[] = {
@@ -929,6 +933,12 @@ static const struct x5_gate_desc x5_hps_gates[] = {
 	X5_GATE(X5_GPU_PCLK, "gpu_pclk", X5_TOP_APB_CLK, X5_MIX_GATE, 12),
 	X5_GATE(X5_GPU_NOC_PCLK, "gpu_noc_pclk", X5_TOP_APB_CLK,
 		X5_MIX_GATE, 16, .flags = CLK_IS_CRITICAL),
+	X5_GATE(X5_VIDEO_CODEC_CCLK, "codec_cclk", X5_VIDEO_CODEC_CORE_CLK,
+		X5_MIX_GATE, 26, .noc_port = X5_NOC_PORT_VIDEO),
+	/* Never gated by the vendor kernel either */
+	X5_GATE(X5_VIDEO_CODEC_ACLK, "codec_aclk", X5_VIDEO_CODEC_CORE_CLK,
+		X5_MIX_GATE, 28, .flags = CLK_IS_CRITICAL),
+	X5_GATE(X5_VIDEO_CODEC_PCLK, "codec_pclk", X5_TOP_APB_CLK, X5_MIX_GATE, 29),
 
 	X5_GATE(X5_HSIO_ENET_PCLK, "enet_pclk", X5_TOP_APB_CLK, X5_HSIO_GATE, 4),
 	X5_GATE(X5_HSIO_EMMC_ACLK, "emmc_aclk", X5_HSIO_EMMC_AXI_CLK,
@@ -1007,7 +1017,7 @@ static const struct x5_crm_desc x5_hps_crm = {
 	.num_gens = ARRAY_SIZE(x5_hps_gens),
 	.gates = x5_hps_gates,
 	.num_gates = ARRAY_SIZE(x5_hps_gates),
-	.num_clks = X5_LSIO_ADC_PCLK + 1,
+	.num_clks = X5_VIDEO_CODEC_PCLK + 1,
 	.reset_name = "hps-reset",
 };
 

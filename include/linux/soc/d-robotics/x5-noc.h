@@ -38,6 +38,7 @@
 #define X5_NOC_PORT_GPU3D	X5_NOC_PORT(1, 2)
 #define X5_NOC_PORT_GPU2D	X5_NOC_PORT(1, 3)
 #define X5_NOC_PORT_PD_VIDEO	X5_NOC_PORT(1, 7)
+#define X5_NOC_PORT_VIDEO	X5_NOC_PORT(1, 10)
 #define X5_NOC_PORT_QSPI	X5_NOC_PORT(1, 6)
 
 static inline int x5_noc_request(struct regmap *map, u16 port, bool idle)
