@@ -62,5 +62,6 @@
 #define X5_BT1120_RESET			38
 #define X5_DC8000_RESET			39
 #define X5_DMA_RESET			40
+#define X5_PVT_RESET			41
 
 #endif /* _DT_BINDINGS_RESET_D_ROBOTICS_X5_CRM_H */
