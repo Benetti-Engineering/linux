@@ -721,6 +721,17 @@ config BERLIN2_ADC
 	  Marvell Berlin2 ADC driver. This ADC has 8 channels, with one used for
 	  temperature measurement.
 
+config BL808_ADC
+	tristate "Bouffalo Lab BL808 ADC driver"
+	depends on ARCH_BOUFFALOLAB || COMPILE_TEST
+	depends on HAS_IOMEM && COMMON_CLK
+	help
+	  Say yes here to build support for the ADC of Bouffalo Lab BL808 SoC,
+	  that measures its temperature and supply voltage too.
+
+	  This driver can also be built as a module. If so, the module will be
+	  called bl808-adc.
+
 config CC10001_ADC
 	tristate "Cosmic Circuits 10001 ADC driver"
 	depends on HAS_IOMEM && HAVE_CLK && REGULATOR
