@@ -256,6 +256,15 @@
 			reg = <0x20710000 0x400>;
 		};
 
+		/*
+		 * PMU. Power domains and sleep control, and the power and
+		 * reset of the analog configuration bus the SAR ADC needs.
+		 */
+		pmu: syscon@20704000 {
+			compatible = "esp,esp32s31-pmu", "syscon";
+			reg = <0x20704000 0x400>;
+		};
+
 		efuse: syscon@20715000 {
 			compatible = "esp,esp32s31-efuse", "syscon";
 			reg = <0x20715000 0x200>;
@@ -340,6 +349,26 @@
 			clocks = <&clk ESP_S31_CLK_PCNT1_APB>;
 			clock-names = "apb";
 			resets = <&rst ESP_S31_RST_PCNT1>;
+			status = "disabled";
+		};
+
+		/*
+		 * SAR ADC1 on GPIO42-49. A board enabling it has to mux the
+		 * pads it measures to ESP_FUNC_S31_ANALOG_ID, with the input
+		 * buffer and the pulls disabled.
+		 */
+		adc: adc@20815000 {
+			compatible = "esp,esp32s31-adc";
+			reg = <0x20815000 0x400>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_LP_ADC_INTR_SOURCE */
+			interrupts = <144 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ESP_S31_CLK_ADC>;
+			assigned-clocks = <&clk ESP_S31_CLK_ADC>;
+			assigned-clock-parents = <&xtal_clk>;
+			resets = <&rst ESP_S31_RST_ADC>;
+			esp,pmu = <&pmu>;
+			#io-channel-cells = <1>;
 			status = "disabled";
 		};
 
