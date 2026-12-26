@@ -65,6 +65,27 @@
 	};
 };
 
+&gpio {
+	/* Net names of the schematic; the unnamed lines are not routed. */
+	gpio-line-names =
+		/*  0 */ "I2C_SDA", "I2C_SCL", "I2S_MCLK", "I2S_SCLK",
+		/*  4 */ "I2S_LRCK", "I2S_DSDIN", "I2S_SDOUT", "PA_CTRL",
+		/*  8 */ "LCD_B3", "LCD_B4", "LCD_B5", "LCD_B6",
+		/* 12 */ "LCD_B7", "LCD_G2", "LCD_G3", "LCD_G4",
+		/* 16 */ "LCD_G5", "LCD_G6", "LCD_G7", "LCD_R3",
+		/* 20 */ "SDIO_DATA0", "SDIO_DATA1", "SDIO_DATA2", "SDIO_DATA3",
+		/* 24 */ "SDIO_CLK", "SDIO_CMD", "", "",
+		/* 28 */ "", "", "", "",
+		/* 32 */ "", "LCD_R4", "LCD_R5", "LCD_R6",
+		/* 36 */ "LCD_R7", "WS2812_CTRL", "LCD_CS", "SD_CTRL",
+		/* 40 */ "LCD_PCLK", "", "BT_ARRAY_ADC", "LCD_H_EN",
+		/* 44 */ "LCD_H_SYNC", "LCD_V_SYNC", "CAM_D0", "CAM_D1",
+		/* 48 */ "CAM_D2", "CAM_D3", "CAM_D4", "CAM_D5",
+		/* 52 */ "CAM_D6", "CAM_D7", "CAM_PCLK", "CAM_XCLK",
+		/* 56 */ "CAM_V_SYNC", "CAM_H_SYNC", "U0TXD", "U0RXD",
+		/* 60 */ "LCD_MOSI", "LCD_SCK";
+};
+
 &i2c0 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&i2c0_pins>;
