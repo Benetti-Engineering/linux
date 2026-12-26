@@ -176,6 +176,18 @@ config NVMEM_BCM_OCOTP
 	  This driver can also be built as a module. If so, the module
 	  will be called nvmem-bcm-ocotp.
 
+config NVMEM_BL808_EFUSE
+	tristate "Bouffalo Lab BL808 eFuse support"
+	depends on ARCH_BOUFFALOLAB || COMPILE_TEST
+	depends on HAS_IOMEM && COMMON_CLK
+	help
+	  This driver provides read support for the eFuse of Bouffalo Lab BL808
+	  SoC, that has the MAC address and the calibration of the analog
+	  blocks.
+
+	  This driver can also be built as a module. If so, the module
+	  will be called nvmem-bl808-efuse.
+
 config NVMEM_BRCM_NVRAM
 	tristate "Broadcom's NVRAM support"
 	depends on ARCH_BCM_5301X || COMPILE_TEST
