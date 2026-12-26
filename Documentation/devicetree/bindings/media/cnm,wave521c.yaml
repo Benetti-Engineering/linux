@@ -17,6 +17,7 @@ properties:
   compatible:
     items:
       - enum:
+          - d-robotics,x5-wave521cl
           - ti,j721s2-wave521c
       - const: cnm,wave521c
 
@@ -24,8 +25,12 @@ properties:
     maxItems: 1
 
   clocks:
+    minItems: 1
     items:
       - description: VCODEC clock
+      - description: Bus clock
+      - description: AXI clock
+      - description: APB clock
 
   interrupts:
     maxItems: 1
@@ -47,6 +52,21 @@ required:
   - compatible
   - reg
   - clocks
+
+allOf:
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: d-robotics,x5-wave521cl
+    then:
+      properties:
+        clocks:
+          minItems: 4
+    else:
+      properties:
+        clocks:
+          maxItems: 1
 
 additionalProperties: false
 
