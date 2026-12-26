@@ -32,6 +32,9 @@
 #define ESP32S31_CNNT_HP_EMAC_REF_CTRL	0x040
 #define ESP32S31_CNNT_HP_EMAC_PTP_CTRL	0x054
 
+/* Peripheral control registers in LP_PERI_CLKRST */
+#define ESP32S31_LP_PERI_CLKRST_ADC_CTRL	0x020
+
 /* CPU clock tree registers in HP_SYS_CLKRST */
 #define ESP32S31_HP_CLKRST_SOC_CLK_SEL		0x000
 #define ESP32S31_HP_CLKRST_CPU_FREQ_CTRL0	0x004
@@ -92,6 +95,11 @@
 /* HP_SYS_CLKRST SDIO host clock controls */
 #define ESP32S31_SDMMC_SYS_CLK_EN		BIT(0)
 
+/* LP_PERI_CLKRST ADC_CTRL: the divider field holds div - 1 */
+#define ESP32S31_LP_ADC_DIV_NUM			GENMASK(7, 0)
+#define ESP32S31_LP_ADC_CLK_SEL			GENMASK(29, 28)
+#define ESP32S31_LP_ADC_CLK_EN			BIT(30)
+
 /* HP_SYS_CLKRST USB_OTGHS_CTRL0 */
 #define ESP32S31_HP_CLKRST_USB_OTGHS_CTRL0	0x0ac
 #define ESP32S31_USB_OTGHS_APB_CLK_EN		BIT(0)
@@ -103,11 +111,13 @@
 
 /*
  * Register windows, indexing the local regmap array. HP_SYS_CLKRST comes from
- * the parent syscon and CNNT_SYS from the esp,cnnt-sys phandle.
+ * the parent syscon, CNNT_SYS from the esp,cnnt-sys phandle and LP_PERI_CLKRST
+ * from the optional esp,lp-peri-clkrst one.
  */
 #define ESP32S31_CLK_MAP_HP_SYS_CLKRST	0
 #define ESP32S31_CLK_MAP_CNNT_SYS	1
-#define ESP32S31_CLK_NUM_MAPS		2
+#define ESP32S31_CLK_MAP_LP_PERI_CLKRST	2
+#define ESP32S31_CLK_NUM_MAPS		3
 
 #define ESP32S31_CLK_MAX_PARENTS	2
 #define ESP32S31_CLK_PARENT_FW		U16_MAX
@@ -404,6 +414,7 @@ static const struct clk_ops esp_clk_ops_mux_gate_div = {
  * Currently the value is 2.
  */
 static const char * const esp32s31_i2c_parents[] = { "xtal", "fosc" };
+static const char * const esp32s31_adc_parents[] = { "fosc", "xtal" };
 static const char * const esp32s31_emac_sys_parents[] = { "xtal" };
 static const char * const esp32s31_emac_ref_parents[] = { "mpll" };
 static const char * const esp32s31_emac_ptp_parents[] = { "xtal" };
@@ -423,6 +434,12 @@ static const u16 esp32s31_i2c_parent_ids[] = {
 	ESP_S31_CLK_RC_FAST,
 };
 
+static const u16 esp32s31_adc_parent_ids[] = {
+	ESP_S31_CLK_RC_FAST,
+	ESP32S31_CLK_PARENT_FW,
+};
+
+/* Indexed by clock ID: the IDs of the root clocks are holes, without a name. */
 static const struct esp_clk_desc esp32s31_clk_descs[] = {
 	[ESP_S31_CLK_IOMUX_APB] = {
 		.name = "iomux_apb",
@@ -538,6 +555,18 @@ static const struct esp_clk_desc esp32s31_clk_descs[] = {
 		.gate = ESP32S31_SDMMC_SYS_CLK_EN,
 		.parent_ids = esp32s31_apb_parent_ids,
 		.num_parents = ARRAY_SIZE(esp32s31_apb_parent_ids),
+	},
+	/* Clock of the SAR ADC digital controller, shared by both units. */
+	[ESP_S31_CLK_ADC] = {
+		.name = "adc",
+		.map_idx = ESP32S31_CLK_MAP_LP_PERI_CLKRST,
+		.reg = ESP32S31_LP_PERI_CLKRST_ADC_CTRL,
+		.gate = ESP32S31_LP_ADC_CLK_EN,
+		.div = ESP32S31_LP_ADC_DIV_NUM,
+		.mux = ESP32S31_LP_ADC_CLK_SEL,
+		.parents = esp32s31_adc_parents,
+		.parent_ids = esp32s31_adc_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_adc_parents),
 	},
 };
 
@@ -718,6 +747,14 @@ static int esp_clk_probe(struct platform_device *pdev)
 		return dev_err_probe(dev, PTR_ERR(lp_aon_clkrst),
 				     "failed to get lp-aon-clkrst regmap\n");
 
+	/* Optional: without it the low-power peripheral clocks are left out. */
+	map = syscon_regmap_lookup_by_phandle_optional(dev->of_node,
+						       "esp,lp-peri-clkrst");
+	if (IS_ERR(map))
+		return dev_err_probe(dev, PTR_ERR(map),
+				     "failed to get lp-peri-clkrst regmap\n");
+	maps[ESP32S31_CLK_MAP_LP_PERI_CLKRST] = map;
+
 	clk_data = devm_kzalloc(dev, struct_size(clk_data, hws, ESP_S31_CLK_NUM),
 				GFP_KERNEL);
 	if (!clk_data)
@@ -735,6 +772,14 @@ static int esp_clk_probe(struct platform_device *pdev)
 		struct clk_parent_data parent_data[ESP32S31_CLK_MAX_PARENTS] = { };
 		struct clk_init_data init = { };
 		struct esp_clk *esp_clk;
+
+		if (!desc->name)
+			continue;
+
+		if (!maps[desc->map_idx]) {
+			clk_data->hws[i] = ERR_PTR(-ENOENT);
+			continue;
+		}
 
 		esp_clk = devm_kzalloc(dev, sizeof(*esp_clk), GFP_KERNEL);
 		if (!esp_clk)
