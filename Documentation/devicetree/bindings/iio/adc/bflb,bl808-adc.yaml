@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/iio/adc/bflb,bl808-adc.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Bouffalo Lab BL808 ADC
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  Channels 0 to 11 are the external inputs, 12 is the VDD33 supply and 13 is the
+  internal temperature sensor.
+
+properties:
+  compatible:
+    const: bflb,bl808-adc
+
+  reg:
+    items:
+      - description: FIFO, in the general purpose analog interface
+      - description: control registers, in the always-on domain
+
+  reg-names:
+    items:
+      - const: gpip
+      - const: aon
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: bus clock
+      - description: clock of the converter
+
+  clock-names:
+    items:
+      - const: bus
+      - const: adc
+
+  resets:
+    maxItems: 1
+
+  nvmem-cells:
+    items:
+      - description: gain and temperature calibration, 4 bytes
+
+  nvmem-cell-names:
+    items:
+      - const: calibration
+
+  '#io-channel-cells':
+    const: 1
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - interrupts
+  - clocks
+  - clock-names
+  - resets
+  - '#io-channel-cells'
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/bflb,bl808-clk.h>
+    #include <dt-bindings/reset/bflb,bl808-reset.h>
+
+    adc@20002000 {
+        compatible = "bflb,bl808-adc";
+        reg = <0x20002000 0x100>, <0x2000f90c 0x30>;
+        reg-names = "gpip", "aon";
+        interrupts = <25>;
+        clocks = <&glb CLK_GLB_GPIP>, <&glb CLK_GLB_ADC>;
+        clock-names = "bus", "adc";
+        resets = <&glb RST_GLB_GPIP>;
+        nvmem-cells = <&adc_calibration>;
+        nvmem-cell-names = "calibration";
+        #io-channel-cells = <1>;
+    };
