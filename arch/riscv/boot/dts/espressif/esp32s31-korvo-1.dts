@@ -70,6 +70,14 @@
 	pinctrl-0 = <&i2c0_pins>;
 	clock-frequency = <100000>;
 	status = "okay";
+
+	/* Touch panel of the LCD: its interrupt line is not connected. */
+	touchscreen@14 {
+		compatible = "goodix,gt1151";
+		reg = <0x14>;
+		touchscreen-size-x = <800>;
+		touchscreen-size-y = <480>;
+	};
 };
 
 &uart0 {
