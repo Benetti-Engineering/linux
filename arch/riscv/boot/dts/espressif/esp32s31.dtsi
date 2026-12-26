@@ -220,12 +220,14 @@
 				clock-names = "xtal";
 				esp,cnnt-sys = <&cnnt_sys>;
 				esp,lp-aon-clkrst = <&lp_aon_clkrst>;
+				esp,lp-peri-clkrst = <&lp_peri_clkrst>;
 			};
 
 			rst: reset-controller {
 				compatible = "esp,esp32s31-reset";
 				#reset-cells = <1>;
 				esp,cnnt-sys = <&cnnt_sys>;
+				esp,lp-peri-clkrst = <&lp_peri_clkrst>;
 			};
 		};
 
@@ -242,6 +244,16 @@
 		lp_aon_clkrst: syscon@20701000 {
 			compatible = "esp,esp32s31-lp-aon-clkrst", "syscon";
 			reg = <0x20701000 0x400>;
+		};
+
+		/*
+		 * LP_PERI_CLKRST. One control register per low-power
+		 * peripheral, with its clock gate, reset, source select and
+		 * divider, which the providers above drive.
+		 */
+		lp_peri_clkrst: syscon@20710000 {
+			compatible = "esp,esp32s31-lp-peri-clkrst", "syscon";
+			reg = <0x20710000 0x400>;
 		};
 
 		efuse: syscon@20715000 {
