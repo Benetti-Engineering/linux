@@ -883,6 +883,21 @@
 			status = "disabled";
 		};
 
+		spi6: spi@32110000 {
+			compatible = "d-robotics,x5-spi", "snps,dwc-ssi-1.01a";
+			reg = <0x0 0x32110000 0x0 0x10000>;
+			interrupts = <GIC_SPI 145 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&dsp_crm X5_DSP_SPI_PCLK>;
+			resets = <&dsp_crm X5_DSP_SPI_RESET>;
+			reset-names = "spi";
+			dmas = <&dsp_dma 22>, <&dsp_dma 21>;
+			dma-names = "tx", "rx";
+			reg-io-width = <4>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
 		uart0: serial@32120000 {
 			compatible = "snps,dw-apb-uart";
 			reg = <0x0 0x32120000 0x0 0x10000>;
