@@ -44,6 +44,7 @@
 #define   GPIO_INT_MODE_BOTH		4
 #define  GPIO_CFG_FUNC			GENMASK(12, 8)
 #define   GPIO_FUNC_UART		7
+#define   GPIO_FUNC_ANALOG		10
 #define   GPIO_FUNC_GPIO		11
 #define  GPIO_CFG_OE			BIT(6)
 #define  GPIO_CFG_PD			BIT(5)
@@ -134,6 +135,7 @@ static const struct bl808_function bl808_functions[] = {
 	{ "uart2-tx",	GPIO_FUNC_UART, 10 },
 	{ "uart2-rx",	GPIO_FUNC_UART, 11 },
 	{ "emac",	8 },
+	{ "analog",	GPIO_FUNC_ANALOG },
 	{ "gpio",	GPIO_FUNC_GPIO },
 	{ "pwm0",	16 },
 	{ "pwm1",	17 },
@@ -248,10 +250,12 @@ static int bl808_set_mux(struct pinctrl_dev *pctldev, unsigned int func,
 	if (bl808_functions[func].val == GPIO_FUNC_UART)
 		bl808_set_uart_sig(priv, group, bl808_functions[func].uart_sig);
 
-	/* The input must always be enabled for the peripherals to work */
-	bl808_pin_update(priv, group, GPIO_CFG_FUNC | GPIO_CFG_OE,
+	/* The input must always be enabled for the digital peripherals to work */
+	bl808_pin_update(priv, group,
+			 GPIO_CFG_FUNC | GPIO_CFG_OE | GPIO_CFG_IE,
 			 FIELD_PREP(GPIO_CFG_FUNC, bl808_functions[func].val) |
-			 GPIO_CFG_IE);
+			 (bl808_functions[func].val == GPIO_FUNC_ANALOG ?
+			  0 : GPIO_CFG_IE));
 
 	return 0;
 }
