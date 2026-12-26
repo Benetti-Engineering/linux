@@ -19,6 +19,7 @@ properties:
       - rockchip,rk3568-otp
       - rockchip,rk3576-otp
       - rockchip,rk3588-otp
+      - rockchip,rv1126b-otp
 
   reg:
     maxItems: 1
@@ -104,6 +105,7 @@ allOf:
             enum:
               - rockchip,rk3562-otp
               - rockchip,rk3568-otp
+              - rockchip,rv1126b-otp
     then:
       properties:
         clocks:
