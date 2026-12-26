@@ -69,6 +69,7 @@ static const struct x5_reset_map x5_dsp_resets[] = {
 static const struct x5_reset_map x5_hps_resets[] = {
 	[X5_WDT_RESET]		= { BIT(4), X5_TOP_RST },
 	[X5_DMA_RESET]		= { BIT(5) | BIT(6), X5_TOP_RST, X5_NOC_PORT_DMA },
+	[X5_PVT_RESET]		= { BIT(11), X5_TOP_RST },
 	[X5_DC8000_RESET]	= { GENMASK(3, 2), X5_MIX_RST, X5_NOC_PORT_DC8000 },
 	[X5_BT1120_RESET]	= { BIT(4), X5_MIX_RST, X5_NOC_PORT_BT1120 },
 	[X5_GPU_GC8000_RESET]	= { GENMASK(9, 7), X5_MIX_RST, X5_NOC_PORT_GPU3D },
