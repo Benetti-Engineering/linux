@@ -1127,10 +1127,18 @@ static int fotg210_udc_stop(struct usb_gadget *g)
  */
 static int fotg210_vbus_session(struct usb_gadget *g, int is_active)
 {
+	/* The UDC core calls fotg210_pullup() according to VBUS */
+	usb_udc_vbus_handler(g, is_active);
+
+	return 0;
+}
+
+static int fotg210_pullup(struct usb_gadget *g, int is_on)
+{
 	struct fotg210_udc *fotg210 = gadget_to_fotg210(g);
 
 	/* A peripheral must never source VBUS; only control its pull-up. */
-	if (is_active)
+	if (is_on)
 		fotg210_disable_unplug(fotg210);
 	else
 		fotg210_enable_unplug(fotg210);
@@ -1139,6 +1147,7 @@ static int fotg210_vbus_session(struct usb_gadget *g, int is_active)
 }
 
 static const struct usb_gadget_ops fotg210_gadget_ops = {
+	.pullup			= fotg210_pullup,
 	.udc_start		= fotg210_udc_start,
 	.udc_stop		= fotg210_udc_stop,
 	.vbus_session		= fotg210_vbus_session,
@@ -1288,7 +1297,8 @@ int fotg210_udc_probe(struct platform_device *pdev, struct fotg210 *fotg)
 
 	fotg210_init(fotg210);
 
-	fotg210_disable_unplug(fotg210);
+	/* Stay disconnected until a gadget driver is bound */
+	fotg210_enable_unplug(fotg210);
 
 	ret = request_irq(irq, fotg210_irq, 0, udc_name, fotg210);
 	if (ret < 0) {
