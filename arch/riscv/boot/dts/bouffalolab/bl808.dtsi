@@ -210,6 +210,28 @@
 			status = "disabled";
 		};
 
+		rtc: rtc@2000f000 {
+			compatible = "bflb,bl808-rtc";
+			reg = <0x2000f000 0x20>;
+			interrupt-parent = <&mcu_intc>;
+			interrupts = <51>;
+			clocks = <&f32k>;
+			sram = <&rtc_sram>;
+		};
+
+		/* The vendor firmware uses the last 512 bytes */
+		sram@20010000 {
+			compatible = "mmio-sram";
+			reg = <0x20010000 0xe00>;
+			ranges = <0x0 0x20010000 0xe00>;
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			rtc_sram: rtc-sram@0 {
+				reg = <0x0 0x10>;
+			};
+		};
+
 		efuse: efuse@20056000 {
 			compatible = "bflb,bl808-efuse";
 			reg = <0x20056000 0x1000>;
