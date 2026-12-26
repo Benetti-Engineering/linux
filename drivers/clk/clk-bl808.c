@@ -50,12 +50,16 @@
 #define  GLB_MM_SPI_MASTER_MODE		BIT(27)
 #define GLB_SWRST_CFG0			0x540
 #define GLB_SWRST_CFG1			0x544
+#define GLB_SWRST_CFG2			0x548
+#define  GLB_WDT_RESET_MM_EN		BIT(6)
 #define GLB_CGEN_CFG1			0x584
+#define  GLB_CGEN_SEC_ENG		4
 #define  GLB_CGEN_SFLASH		11
 #define  GLB_CGEN_UART0			16
 #define  GLB_CGEN_UART1			17
 #define  GLB_CGEN_SPI0			18
 #define  GLB_CGEN_I2C0			19
+#define  GLB_CGEN_TIMER			21
 #define  GLB_CGEN_I2C1			25
 #define  GLB_CGEN_UART2			26
 #define GLB_CGEN_CFG2			0x588
@@ -191,6 +195,41 @@ static int bl808_glb_i2c_spi_init(struct device *dev, struct bl808_clk *priv)
 					  GLB_CGEN_SFLASH, 0, &priv->lock);
 
 	return PTR_ERR_OR_ZERO(hws[CLK_GLB_SFLASH]);
+}
+
+/* These run from the bus clock, that is not described: the rate is unknown */
+static int bl808_glb_bus_init(struct device *dev, struct bl808_clk *priv)
+{
+	static const struct {
+		const char *name;
+		u8 id;
+		u8 bit;
+	} gates[] = {
+		{ "timer", CLK_GLB_TIMER, GLB_CGEN_TIMER },
+		{ "sec_eng", CLK_GLB_SEC_ENG, GLB_CGEN_SEC_ENG },
+	};
+	unsigned int i;
+	u32 val;
+
+	/*
+	 * The watchdog is in the MCU domain and by default it only resets that
+	 * one, leaving this CPU running. Make it reset the multimedia one too.
+	 */
+	val = readl(priv->base + GLB_SWRST_CFG2);
+	writel(val | GLB_WDT_RESET_MM_EN, priv->base + GLB_SWRST_CFG2);
+
+	for (i = 0; i < ARRAY_SIZE(gates); i++) {
+		struct clk_hw *hw;
+
+		hw = devm_clk_hw_register_gate(dev, gates[i].name, NULL, 0,
+					       priv->base + GLB_CGEN_CFG1,
+					       gates[i].bit, 0, &priv->lock);
+		if (IS_ERR(hw))
+			return PTR_ERR(hw);
+		priv->hws.hws[gates[i].id] = hw;
+	}
+
+	return 0;
 }
 
 /* The UARTs of the MCU domain share the same clock and have a gate each */
@@ -337,6 +376,10 @@ static int bl808_glb_init(struct device *dev, struct bl808_clk *priv)
 	if (ret)
 		return ret;
 
+	ret = bl808_glb_bus_init(dev, priv);
+	if (ret)
+		return ret;
+
 	return bl808_glb_uart_init(dev, priv);
 }
 
@@ -350,11 +393,13 @@ static const struct bl808_reset_map bl808_glb_resets[] = {
 	[RST_GLB_I2C0]	= { GLB_SWRST_CFG1, 19 },
 	[RST_GLB_I2C1]	= { GLB_SWRST_CFG1, 25 },
 	[RST_GLB_SPI0]	= { GLB_SWRST_CFG1, 18 },
+	[RST_GLB_TIMER]	= { GLB_SWRST_CFG1, 21 },
+	[RST_GLB_SEC_ENG] = { GLB_SWRST_CFG1, 4 },
 };
 
 static const struct bl808_clk_desc bl808_glb_desc = {
 	.init		= bl808_glb_init,
-	.num_clks	= CLK_GLB_SFLASH + 1,
+	.num_clks	= CLK_GLB_SEC_ENG + 1,
 	.resets		= bl808_glb_resets,
 	.num_resets	= ARRAY_SIZE(bl808_glb_resets),
 };
