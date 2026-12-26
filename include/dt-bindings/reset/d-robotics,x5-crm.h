@@ -63,5 +63,6 @@
 #define X5_DC8000_RESET			39
 #define X5_DMA_RESET			40
 #define X5_PVT_RESET			41
+#define X5_LSIO_ADC_RESET		42
 
 #endif /* _DT_BINDINGS_RESET_D_ROBOTICS_X5_CRM_H */

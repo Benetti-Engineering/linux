@@ -150,5 +150,8 @@
 #define X5_DMA_AXI_CLK			102
 #define X5_DMA_PCLK			103
 #define X5_PVT_PCLK			104
+#define X5_SEC_APB_CLK			105
+#define X5_LSIO_ADC_CLK			106
+#define X5_LSIO_ADC_PCLK		107
 
 #endif /* _DT_BINDINGS_CLOCK_D_ROBOTICS_X5_CRM_H */
