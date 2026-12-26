@@ -379,6 +379,395 @@
 		#size-cells = <2>;
 		ranges;
 
+		funnel@2c001000 {
+			compatible = "arm,coresight-dynamic-funnel", "arm,primecell";
+			reg = <0x0 0x2c001000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+
+			in-ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				port@0 {
+					reg = <0>;
+
+					funnel_in0: endpoint {
+						remote-endpoint = <&etm0_out>;
+					};
+				};
+
+				port@1 {
+					reg = <1>;
+
+					funnel_in1: endpoint {
+						remote-endpoint = <&etm1_out>;
+					};
+				};
+
+				port@2 {
+					reg = <2>;
+
+					funnel_in2: endpoint {
+						remote-endpoint = <&etm2_out>;
+					};
+				};
+
+				port@3 {
+					reg = <3>;
+
+					funnel_in3: endpoint {
+						remote-endpoint = <&etm3_out>;
+					};
+				};
+
+				port@4 {
+					reg = <4>;
+
+					funnel_in4: endpoint {
+						remote-endpoint = <&etm4_out>;
+					};
+				};
+
+				port@5 {
+					reg = <5>;
+
+					funnel_in5: endpoint {
+						remote-endpoint = <&etm5_out>;
+					};
+				};
+
+				port@6 {
+					reg = <6>;
+
+					funnel_in6: endpoint {
+						remote-endpoint = <&etm6_out>;
+					};
+				};
+
+				port@7 {
+					reg = <7>;
+
+					funnel_in7: endpoint {
+						remote-endpoint = <&etm7_out>;
+					};
+				};
+			};
+
+			out-ports {
+				port {
+					funnel_out: endpoint {
+						remote-endpoint = <&etf_in>;
+					};
+				};
+			};
+		};
+
+		etf@2c002000 {
+			compatible = "arm,coresight-tmc", "arm,primecell";
+			reg = <0x0 0x2c002000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+
+			in-ports {
+				port {
+					etf_in: endpoint {
+						remote-endpoint = <&funnel_out>;
+					};
+				};
+			};
+
+			out-ports {
+				port {
+					etf_out: endpoint {
+						remote-endpoint = <&replicator_in>;
+					};
+				};
+			};
+		};
+
+		etr@2c003000 {
+			compatible = "arm,coresight-tmc", "arm,primecell";
+			reg = <0x0 0x2c003000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+			arm,scatter-gather;
+
+			in-ports {
+				port {
+					etr_in: endpoint {
+						remote-endpoint = <&replicator_out1>;
+					};
+				};
+			};
+		};
+
+		replicator@2c004000 {
+			compatible = "arm,coresight-dynamic-replicator", "arm,primecell";
+			reg = <0x0 0x2c004000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+
+			in-ports {
+				port {
+					replicator_in: endpoint {
+						remote-endpoint = <&etf_out>;
+					};
+				};
+			};
+
+			out-ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				port@0 {
+					reg = <0>;
+
+					replicator_out0: endpoint {
+						remote-endpoint = <&tpiu_in>;
+					};
+				};
+
+				port@1 {
+					reg = <1>;
+
+					replicator_out1: endpoint {
+						remote-endpoint = <&etr_in>;
+					};
+				};
+			};
+		};
+
+		tpiu@2c005000 {
+			compatible = "arm,coresight-tpiu", "arm,primecell";
+			reg = <0x0 0x2c005000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+
+			in-ports {
+				port {
+					tpiu_in: endpoint {
+						remote-endpoint = <&replicator_out0>;
+					};
+				};
+			};
+		};
+
+		cti@2c006000 {
+			compatible = "arm,coresight-cti", "arm,primecell";
+			reg = <0x0 0x2c006000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+		};
+
+		cti@2d020000 {
+			compatible = "arm,coresight-cti-v8-arch", "arm,coresight-cti",
+				     "arm,primecell";
+			reg = <0x0 0x2d020000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+			cpu = <&cpu0>;
+			arm,cs-dev-assoc = <&etm0>;
+		};
+
+		etm0: etm@2d040000 {
+			compatible = "arm,coresight-etm4x", "arm,primecell";
+			reg = <0x0 0x2d040000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+			cpu = <&cpu0>;
+
+			out-ports {
+				port {
+					etm0_out: endpoint {
+						remote-endpoint = <&funnel_in0>;
+					};
+				};
+			};
+		};
+
+		cti@2d120000 {
+			compatible = "arm,coresight-cti-v8-arch", "arm,coresight-cti",
+				     "arm,primecell";
+			reg = <0x0 0x2d120000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+			cpu = <&cpu1>;
+			arm,cs-dev-assoc = <&etm1>;
+		};
+
+		etm1: etm@2d140000 {
+			compatible = "arm,coresight-etm4x", "arm,primecell";
+			reg = <0x0 0x2d140000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+			cpu = <&cpu1>;
+
+			out-ports {
+				port {
+					etm1_out: endpoint {
+						remote-endpoint = <&funnel_in1>;
+					};
+				};
+			};
+		};
+
+		cti@2d220000 {
+			compatible = "arm,coresight-cti-v8-arch", "arm,coresight-cti",
+				     "arm,primecell";
+			reg = <0x0 0x2d220000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+			cpu = <&cpu2>;
+			arm,cs-dev-assoc = <&etm2>;
+		};
+
+		etm2: etm@2d240000 {
+			compatible = "arm,coresight-etm4x", "arm,primecell";
+			reg = <0x0 0x2d240000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+			cpu = <&cpu2>;
+
+			out-ports {
+				port {
+					etm2_out: endpoint {
+						remote-endpoint = <&funnel_in2>;
+					};
+				};
+			};
+		};
+
+		cti@2d320000 {
+			compatible = "arm,coresight-cti-v8-arch", "arm,coresight-cti",
+				     "arm,primecell";
+			reg = <0x0 0x2d320000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+			cpu = <&cpu3>;
+			arm,cs-dev-assoc = <&etm3>;
+		};
+
+		etm3: etm@2d340000 {
+			compatible = "arm,coresight-etm4x", "arm,primecell";
+			reg = <0x0 0x2d340000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+			cpu = <&cpu3>;
+
+			out-ports {
+				port {
+					etm3_out: endpoint {
+						remote-endpoint = <&funnel_in3>;
+					};
+				};
+			};
+		};
+
+		cti@2d420000 {
+			compatible = "arm,coresight-cti-v8-arch", "arm,coresight-cti",
+				     "arm,primecell";
+			reg = <0x0 0x2d420000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+			cpu = <&cpu4>;
+			arm,cs-dev-assoc = <&etm4>;
+		};
+
+		etm4: etm@2d440000 {
+			compatible = "arm,coresight-etm4x", "arm,primecell";
+			reg = <0x0 0x2d440000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+			cpu = <&cpu4>;
+
+			out-ports {
+				port {
+					etm4_out: endpoint {
+						remote-endpoint = <&funnel_in4>;
+					};
+				};
+			};
+		};
+
+		cti@2d520000 {
+			compatible = "arm,coresight-cti-v8-arch", "arm,coresight-cti",
+				     "arm,primecell";
+			reg = <0x0 0x2d520000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+			cpu = <&cpu5>;
+			arm,cs-dev-assoc = <&etm5>;
+		};
+
+		etm5: etm@2d540000 {
+			compatible = "arm,coresight-etm4x", "arm,primecell";
+			reg = <0x0 0x2d540000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+			cpu = <&cpu5>;
+
+			out-ports {
+				port {
+					etm5_out: endpoint {
+						remote-endpoint = <&funnel_in5>;
+					};
+				};
+			};
+		};
+
+		cti@2d620000 {
+			compatible = "arm,coresight-cti-v8-arch", "arm,coresight-cti",
+				     "arm,primecell";
+			reg = <0x0 0x2d620000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+			cpu = <&cpu6>;
+			arm,cs-dev-assoc = <&etm6>;
+		};
+
+		etm6: etm@2d640000 {
+			compatible = "arm,coresight-etm4x", "arm,primecell";
+			reg = <0x0 0x2d640000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+			cpu = <&cpu6>;
+
+			out-ports {
+				port {
+					etm6_out: endpoint {
+						remote-endpoint = <&funnel_in6>;
+					};
+				};
+			};
+		};
+
+		cti@2d720000 {
+			compatible = "arm,coresight-cti-v8-arch", "arm,coresight-cti",
+				     "arm,primecell";
+			reg = <0x0 0x2d720000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+			cpu = <&cpu7>;
+			arm,cs-dev-assoc = <&etm7>;
+		};
+
+		etm7: etm@2d740000 {
+			compatible = "arm,coresight-etm4x", "arm,primecell";
+			reg = <0x0 0x2d740000 0x0 0x1000>;
+			clocks = <&hps_crm X5_CPU_PCLK>, <&hps_crm X5_CPU_ATCLK>;
+			clock-names = "apb_pclk", "atclk";
+			cpu = <&cpu7>;
+
+			out-ports {
+				port {
+					etm7_out: endpoint {
+						remote-endpoint = <&funnel_in7>;
+					};
+				};
+			};
+		};
+
 		gic: interrupt-controller@30100000 {
 			compatible = "arm,gic-v3";
 			reg = <0x0 0x30100000 0x0 0x10000>,
