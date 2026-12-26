@@ -9262,6 +9262,7 @@ L:	linux-iio@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/iio/adc/esp,esp32s31-adc.yaml
 F:	Documentation/devicetree/bindings/mfd/esp,esp32s31-pmu.yaml
+F:	drivers/iio/adc/esp32s31-adc.c
 
 ESPRESSIF ESP32-S31 SDMMC DRIVER
 M:	Dou Yiwen <douyiwen@espressif.com>

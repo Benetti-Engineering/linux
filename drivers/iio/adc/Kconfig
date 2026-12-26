@@ -705,6 +705,19 @@ config EP93XX_ADC
 	  To compile this driver as a module, choose M here: the module will be
 	  called ep93xx_adc.
 
+config ESP32S31_ADC
+	tristate "Espressif ESP32-S31 SAR ADC driver"
+	depends on ARCH_ESPRESSIF || COMPILE_TEST
+	depends on HAS_IOMEM && OF
+	select MFD_SYSCON
+	help
+	  Say yes here to build support for the SAR ADC of the Espressif
+	  ESP32-S31 SoC. The driver does one-shot conversions on the eight
+	  inputs of SAR ADC1 and reports uncalibrated values.
+
+	  To compile this driver as a module, choose M here: the module will be
+	  called esp32s31-adc.
+
 config EXYNOS_ADC
 	tristate "Exynos ADC driver support"
 	depends on ARCH_EXYNOS || ARCH_S3C64XX || ARCH_S5PV210 || (OF && COMPILE_TEST)
