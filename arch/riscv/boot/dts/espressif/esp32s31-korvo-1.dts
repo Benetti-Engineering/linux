@@ -63,6 +63,48 @@
 		};
 	};
 
+	/*
+	 * Two NS4150 mono class-D amplifiers on the codec line outputs, with
+	 * one shared enable, PA_CTRL (GPIO7), active high.
+	 */
+	speaker_amp: audio-amplifier {
+		compatible = "simple-audio-amplifier";
+		enable-gpios = <&gpio 7 GPIO_ACTIVE_HIGH>;
+		sound-name-prefix = "Speaker Amp";
+	};
+
+	/*
+	 * ES8389 codec on I2S0, with the SoC providing BCK and WS. The codec
+	 * outputs feed the two speaker amplifiers and its two analog inputs
+	 * the two on-board MEMS microphones. There is no headphone jack.
+	 */
+	sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "ESP32-S31-Korvo-1";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,bitclock-master = <&sound_cpu>;
+		simple-audio-card,frame-master = <&sound_cpu>;
+		simple-audio-card,aux-devs = <&speaker_amp>;
+		simple-audio-card,widgets =
+			"Speaker", "Speaker",
+			"Microphone", "Microphone";
+		simple-audio-card,routing =
+			"Speaker Amp INL", "HPOL",
+			"Speaker Amp INR", "HPOR",
+			"Speaker", "Speaker Amp OUTL",
+			"Speaker", "Speaker Amp OUTR",
+			"INPUT1", "Microphone",
+			"INPUT2", "Microphone";
+
+		sound_cpu: simple-audio-card,cpu {
+			sound-dai = <&i2s0>;
+		};
+
+		simple-audio-card,codec {
+			sound-dai = <&es8389>;
+		};
+	};
+
 	/* Load switch of the microSD slot, on while SD_CTRL (GPIO39) is low. */
 	vcc_sd: regulator-vcc-sd {
 		compatible = "regulator-fixed";
@@ -101,6 +143,29 @@
 		drive-open-drain;
 	};
 
+	/*
+	 * I2S0: BCK on GPIO3, WS on GPIO4 and the data to the codec on GPIO5.
+	 *
+	 * I2S_MCLK (GPIO2) is left alone: R31 (0R, fitted) ties it to GPIO5,
+	 * and the codec is clocked from BCK instead.
+	 */
+	i2s0_out_pins: i2s0-out-pins {
+		pinmux = <ESP_PINMUX(3, ESP_FUNC_S31_I2S0_BCK_ID)>,
+			 <ESP_PINMUX(4, ESP_FUNC_S31_I2S0_WS_ID)>,
+			 <ESP_PINMUX(5, ESP_FUNC_S31_I2S0_DOUT_ID)>;
+
+		bias-disable;
+		drive-strength = <20>;
+	};
+
+	/* I2S0: the data from the codec on GPIO6. */
+	i2s0_din_pin: i2s0-din-pin {
+		pinmux = <ESP_PINMUX(6, ESP_FUNC_S31_I2S0_DIN_ID)>;
+
+		input-enable;
+		bias-disable;
+	};
+
 	sdmmc_data_pins: sdmmc-data-pins {
 		pinmux = <ESP_PINMUX(20, ESP_FUNC_S31_SDMMC_ID)>,
 			 <ESP_PINMUX(21, ESP_FUNC_S31_SDMMC_ID)>,
@@ -119,6 +184,10 @@
 		bias-disable;
 		drive-strength = <20>;
 	};
+};
+
+&ahb_dma {
+	status = "okay";
 };
 
 &gpio {
@@ -148,6 +217,17 @@
 	clock-frequency = <100000>;
 	status = "okay";
 
+	/*
+	 * No MCLK reaches the codec (see the I2S0 pins): it derives its
+	 * clocks from the bit clock.
+	 */
+	es8389: audio-codec@10 {
+		compatible = "everest,es8389";
+		reg = <0x10>;
+		#sound-dai-cells = <0>;
+		everest,mclk-src = /bits/ 8 <1>;
+	};
+
 	/* Touch panel of the LCD: its interrupt line is not connected. */
 	touchscreen@14 {
 		compatible = "goodix,gt1151";
@@ -155,6 +235,12 @@
 		touchscreen-size-x = <800>;
 		touchscreen-size-y = <480>;
 	};
+};
+
+&i2s0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2s0_out_pins>, <&i2s0_din_pin>;
+	status = "okay";
 };
 
 &uart0 {
