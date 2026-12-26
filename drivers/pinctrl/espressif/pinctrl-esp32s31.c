@@ -242,6 +242,13 @@ static const struct esp_pin_function esp32s31_functions[] = {
 	[ESP_FUNC_S31_SDMMC_ID] = { ESP_FUNC_NONE, ESP_FUNC_NONE,
 				    ESP_FUNC_NONE,
 				    ESP_OWNER(S31_OWNER_CNNT_SDIO) },
+	/*
+	 * The analog blocks tap the pad directly. IO_MUX mode 1 with no matrix
+	 * signal keeps every digital peripheral off it; the group's pinconf
+	 * turns the input buffer and the pulls off.
+	 */
+	[ESP_FUNC_S31_ANALOG_ID] = { GPIO_FUNC_GPIO, ESP_FUNC_NONE,
+				     ESP_FUNC_NONE },
 };
 
 static int esp_s31_matrix_set_in(struct esp_pinctrl *epctl, u32 gpio, u32 signal)
