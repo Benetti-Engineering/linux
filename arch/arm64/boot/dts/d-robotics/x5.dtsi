@@ -379,6 +379,22 @@
 		#size-cells = <2>;
 		ranges;
 
+		efuse: efuse@20301150 {
+			compatible = "d-robotics,x5-efuse";
+			reg = <0x0 0x20301150 0x0 0x38>;
+			clocks = <&hps_crm X5_SEC_APB_CLK>;
+
+			nvmem-layout {
+				compatible = "fixed-layout";
+				#address-cells = <1>;
+				#size-cells = <1>;
+
+				adc_calib: adc-calib@24 {
+					reg = <0x24 0x4>;
+				};
+			};
+		};
+
 		funnel@2c001000 {
 			compatible = "arm,coresight-dynamic-funnel", "arm,primecell";
 			reg = <0x0 0x2c001000 0x0 0x1000>;
@@ -1241,6 +1257,23 @@
 		lsio_pinctrl: pinctrl@34180000 {
 			compatible = "d-robotics,x5-lsio-pinctrl", "syscon";
 			reg = <0x0 0x34180000 0x0 0x200>;
+		};
+
+		adc: adc@34190000 {
+			compatible = "d-robotics,x5-adc";
+			reg = <0x0 0x34190000 0x0 0x1000>;
+			interrupts = <GIC_SPI 74 IRQ_TYPE_EDGE_RISING>;
+			clocks = <&hps_crm X5_LSIO_ADC_CLK>,
+				 <&hps_crm X5_LSIO_ADC_PCLK>;
+			clock-names = "adc", "pclk";
+			assigned-clocks = <&hps_crm X5_LSIO_ADC_CLK>;
+			assigned-clock-rates = <800000>;
+			resets = <&hps_crm X5_LSIO_ADC_RESET>;
+			nvmem-cells = <&adc_calib>;
+			nvmem-cell-names = "calib";
+			d-robotics,syscon = <&lsio_pinctrl>;
+			#io-channel-cells = <1>;
+			status = "disabled";
 		};
 
 		dma: dma-controller@34200000 {
