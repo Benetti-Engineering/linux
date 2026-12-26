@@ -54,7 +54,9 @@
 #define ESP_S31_CLK_SYS		20
 /* High-performance APB clock derived from the system clock */
 #define ESP_S31_CLK_APB		21
+/* SAR ADC clock, source mux, gate and divider (LP_PERI_CLKRST ADC_CTRL) */
+#define ESP_S31_CLK_ADC		22
 
-#define ESP_S31_CLK_NUM		22
+#define ESP_S31_CLK_NUM		23
 
 #endif /* ESP32S31_CLOCK_H */

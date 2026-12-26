@@ -26,7 +26,9 @@
 #define ESP_S31_RST_PCNT1	6
 /* SDMMC controller reset (CNNT_SYS HP_SDMMC_CTRL) */
 #define ESP_S31_RST_SDMMC	7
+/* SAR ADC reset (LP_PERI_CLKRST ADC_CTRL) */
+#define ESP_S31_RST_ADC		8
 
-#define ESP_S31_RST_NUM		8
+#define ESP_S31_RST_NUM		9
 
 #endif /* ESP32S31_RESET_H */

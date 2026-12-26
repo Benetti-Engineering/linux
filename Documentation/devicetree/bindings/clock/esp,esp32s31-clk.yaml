@@ -9,7 +9,7 @@ title: Espressif ESP32-S31 clock controller
 description:
   The ESP32-S31 clock controller reports the PLL and CPU clock trees inherited
   from firmware and controls peripheral clock muxes, dividers and gates in the
-  HP_SYS_CLKRST, CNNT_SYS and LP_AON_CLKRST register blocks.
+  HP_SYS_CLKRST, CNNT_SYS, LP_AON_CLKRST and LP_PERI_CLKRST register blocks.
 
 maintainers:
   - Dou Yiwen <douyiwen@espressif.com>
@@ -42,6 +42,13 @@ properties:
     description:
       Phandle to the low-power always-on clock and reset register block
       containing the CPLL and MPLL divider configurations.
+
+  esp,lp-peri-clkrst:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      Phandle to the low-power peripheral clock and reset register block.
+      The clocks of the low-power peripherals are only provided when it is
+      present.
 
 required:
   - compatible

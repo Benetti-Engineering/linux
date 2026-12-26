@@ -9245,6 +9245,7 @@ L:	linux-clk@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/clock/esp,esp32s31-clk.yaml
 F:	Documentation/devicetree/bindings/mfd/esp,esp32s31-lp-aon-clkrst.yaml
+F:	Documentation/devicetree/bindings/mfd/esp,esp32s31-lp-peri-clkrst.yaml
 F:	drivers/clk/clk-esp32s31.c
 F:	include/dt-bindings/clock/esp32s31.h
 
