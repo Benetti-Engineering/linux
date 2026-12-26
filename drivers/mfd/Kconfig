@@ -1291,6 +1291,17 @@ config MFD_QCOM_RPM
 	  Say M here if you want to include support for the Qualcomm RPM as a
 	  module. This will build a module called "qcom_rpm".
 
+config MFD_HPU3501
+	tristate "D-Robotics HPU3501 PMIC"
+	depends on ARCH_D_ROBOTICS || COMPILE_TEST
+	depends on I2C
+	select MFD_SIMPLE_MFD_I2C
+	help
+	  This option supports the I2C-based D-Robotics HPU3501 PMIC, which
+	  contains regulators and an RTC. It is selected when any of its
+	  sub-devices is configured. The basic functionality is implemented
+	  by the simple MFD I2C driver.
+
 config MFD_SPACEMIT_P1
 	tristate "SpacemiT P1 PMIC"
 	depends on ARCH_SPACEMIT || COMPILE_TEST

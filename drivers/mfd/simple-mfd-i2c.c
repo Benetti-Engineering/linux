@@ -98,6 +98,23 @@ static const struct simple_mfd_data maxim_mon_max77705 = {
 	.mfd_cell_size = ARRAY_SIZE(max77705_sensor_cells),
 };
 
+static const struct regmap_config hpu3501_regmap_config = {
+	.reg_bits = 8,
+	.val_bits = 8,
+	.max_register = 0x7f,
+};
+
+static const struct mfd_cell hpu3501_cells[] = {
+	{ .name = "hpu3501-regulator", },
+	{ .name = "hpu3501-rtc", },
+};
+
+static const struct simple_mfd_data d_robotics_hpu3501 = {
+	.regmap_config = &hpu3501_regmap_config,
+	.mfd_cell = hpu3501_cells,
+	.mfd_cell_size = ARRAY_SIZE(hpu3501_cells),
+};
+
 static const struct regmap_config spacemit_p1_regmap_config = {
 	.reg_bits = 8,
 	.val_bits = 8,
@@ -116,6 +133,7 @@ static const struct simple_mfd_data spacemit_p1 = {
 };
 
 static const struct of_device_id simple_mfd_i2c_of_match[] = {
+	{ .compatible = "d-robotics,hpu3501", .data = &d_robotics_hpu3501 },
 	{ .compatible = "delta,tn48m-cpld" },
 	{ .compatible = "fsl,ls1028aqds-fpga" },
 	{ .compatible = "fsl,lx2160aqds-fpga" },
