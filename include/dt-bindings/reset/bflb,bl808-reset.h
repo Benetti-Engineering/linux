@@ -20,6 +20,7 @@
 #define RST_GLB_SPI0		8
 #define RST_GLB_TIMER		9
 #define RST_GLB_SEC_ENG		10
+#define RST_GLB_PWM		11
 
 /* MM_GLB: resets of the multimedia domain */
 #define RST_MM_UART0		0

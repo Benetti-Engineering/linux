@@ -28,6 +28,8 @@
 #define CLK_GLB_SFLASH		16
 #define CLK_GLB_TIMER		17
 #define CLK_GLB_SEC_ENG		18
+#define CLK_GLB_EFUSE		19
+#define CLK_GLB_PWM		20
 
 /* MM_GLB: clocks of the multimedia domain */
 #define CLK_MM_XCLK		0

@@ -54,11 +54,13 @@
 #define  GLB_WDT_RESET_MM_EN		BIT(6)
 #define GLB_CGEN_CFG1			0x584
 #define  GLB_CGEN_SEC_ENG		4
+#define  GLB_CGEN_EFUSE			7
 #define  GLB_CGEN_SFLASH		11
 #define  GLB_CGEN_UART0			16
 #define  GLB_CGEN_UART1			17
 #define  GLB_CGEN_SPI0			18
 #define  GLB_CGEN_I2C0			19
+#define  GLB_CGEN_PWM			20
 #define  GLB_CGEN_TIMER			21
 #define  GLB_CGEN_I2C1			25
 #define  GLB_CGEN_UART2			26
@@ -207,6 +209,8 @@ static int bl808_glb_bus_init(struct device *dev, struct bl808_clk *priv)
 	} gates[] = {
 		{ "timer", CLK_GLB_TIMER, GLB_CGEN_TIMER },
 		{ "sec_eng", CLK_GLB_SEC_ENG, GLB_CGEN_SEC_ENG },
+		{ "efuse", CLK_GLB_EFUSE, GLB_CGEN_EFUSE },
+		{ "pwm", CLK_GLB_PWM, GLB_CGEN_PWM },
 	};
 	unsigned int i;
 	u32 val;
@@ -395,11 +399,12 @@ static const struct bl808_reset_map bl808_glb_resets[] = {
 	[RST_GLB_SPI0]	= { GLB_SWRST_CFG1, 18 },
 	[RST_GLB_TIMER]	= { GLB_SWRST_CFG1, 21 },
 	[RST_GLB_SEC_ENG] = { GLB_SWRST_CFG1, 4 },
+	[RST_GLB_PWM]	= { GLB_SWRST_CFG1, 20 },
 };
 
 static const struct bl808_clk_desc bl808_glb_desc = {
 	.init		= bl808_glb_init,
-	.num_clks	= CLK_GLB_SEC_ENG + 1,
+	.num_clks	= CLK_GLB_PWM + 1,
 	.resets		= bl808_glb_resets,
 	.num_resets	= ARRAY_SIZE(bl808_glb_resets),
 };
