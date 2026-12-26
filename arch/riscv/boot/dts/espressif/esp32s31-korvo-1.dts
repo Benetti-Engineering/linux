@@ -21,6 +21,16 @@
 		mmc0 = &sdmmc;
 		serial0 = &uart0;
 	};
+
+	/* Load switch of the microSD slot, on while SD_CTRL (GPIO39) is low. */
+	vcc_sd: regulator-vcc-sd {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_sd";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpio = <&gpio 39 GPIO_ACTIVE_LOW>;
+		startup-delay-us = <10000>;
+	};
 };
 
 &espfunc {
@@ -74,5 +84,6 @@
 	max-frequency = <25000000>;
 	broken-cd;
 	disable-wp;
+	vmmc-supply = <&vcc_sd>;
 	status = "okay";
 };
