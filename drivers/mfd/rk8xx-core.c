@@ -47,6 +47,11 @@ static const struct resource rk805_key_resources[] = {
 	DEFINE_RES_IRQ(RK805_IRQ_PWRON_FALL),
 };
 
+static const struct resource rk816_key_resources[] = {
+	DEFINE_RES_IRQ(RK816_IRQ_PWRON_FALL),
+	DEFINE_RES_IRQ(RK816_IRQ_PWRON_RISE),
+};
+
 static struct resource rk806_pwrkey_resources[] = {
 	DEFINE_RES_IRQ(RK806_IRQ_PWRON_FALL),
 	DEFINE_RES_IRQ(RK806_IRQ_PWRON_RISE),
@@ -111,8 +116,8 @@ static const struct mfd_cell rk816s[] = {
 	{ .name = "rk808-regulator", },
 	{
 		.name = "rk805-pwrkey",
-		.num_resources = ARRAY_SIZE(rk805_key_resources),
-		.resources = rk805_key_resources,
+		.num_resources = ARRAY_SIZE(rk816_key_resources),
+		.resources = rk816_key_resources,
 	},
 	{
 		.name = "rk808-rtc",
