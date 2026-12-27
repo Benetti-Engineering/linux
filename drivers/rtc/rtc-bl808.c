@@ -341,6 +341,11 @@ static int bl808_rtc_probe(struct platform_device *pdev)
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to request irq\n");
 
+	/* The alarm also wakes up the chip from hibernation, as in power off */
+	ret = devm_device_init_wakeup(dev);
+	if (ret)
+		return dev_err_probe(dev, ret, "failed to init wakeup\n");
+
 	return devm_rtc_register_device(priv->rtc);
 }
 
