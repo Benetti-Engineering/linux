@@ -107,6 +107,9 @@ struct pl08x_driver_data;
  * @ftdmac020: whether this variant is a Faraday Technology FTDMAC020
  * @max_transfer_size: the maximum single element transfer size for this
  *	PL08x variant.
+ * @channel_stride: distance between the registers of two channels, if it is not
+ *	the one of PL080
+ * @max_burst: the maximum size in bytes of a burst, if there is a limit
  */
 struct vendor_data {
 	u8 config_offset;
@@ -117,6 +120,8 @@ struct vendor_data {
 	bool pl080s;
 	bool ftdmac020;
 	u32 max_transfer_size;
+	u16 channel_stride;
+	u8 max_burst;
 };
 
 /**
@@ -1700,6 +1705,7 @@ static u32 pl08x_burst(u32 maxburst)
 static u32 pl08x_get_cctl(struct pl08x_dma_chan *plchan,
 	enum dma_slave_buswidth addr_width, u32 maxburst)
 {
+	const struct vendor_data *vd = plchan->host->vd;
 	u32 width, burst, cctl = 0;
 
 	width = pl08x_width(addr_width);
@@ -1716,6 +1722,10 @@ static u32 pl08x_get_cctl(struct pl08x_dma_chan *plchan,
 	 */
 	if (plchan->cd->single)
 		maxburst = 1;
+
+	/* Some variants don't have all the burst sizes */
+	if (vd->max_burst)
+		maxburst = min3(maxburst, vd->max_burst / addr_width, 16);
 
 	burst = pl08x_burst(maxburst);
 	cctl |= burst << PL080_CONTROL_SB_SIZE_SHIFT;
@@ -2688,14 +2698,43 @@ static inline int pl08x_of_probe(struct amba_device *adev,
 }
 #endif
 
+/*
+ * Bouffalo Lab BL808 has PL080 derivatives with a single master, no peripheral
+ * ID and bursts of 16 transfers at most, that can also be limited in size.
+ */
+static struct vendor_data vendor_bl808 = {
+	.config_offset = PL080_CH_CONFIG,
+	.channels = 8,
+	.signals = 32,
+	.max_transfer_size = PL080_CONTROL_TRANSFER_SIZE_MASK,
+	.channel_stride = 0x100,
+	.max_burst = 16,
+};
+
+static struct vendor_data vendor_bl808_mm = {
+	.config_offset = PL080_CH_CONFIG,
+	.channels = 8,
+	.signals = 32,
+	.max_transfer_size = PL080_CONTROL_TRANSFER_SIZE_MASK,
+	.channel_stride = 0x100,
+	.max_burst = 128,
+};
+
 static int pl08x_probe(struct amba_device *adev, const struct amba_id *id)
 {
 	struct pl08x_driver_data *pl08x;
 	struct vendor_data *vd = id->data;
 	struct device_node *np = adev->dev.of_node;
+	unsigned int num_irqs;
 	u32 tsfr_size;
 	int ret = 0;
 	int i;
+
+	/* These have the peripheral ID of PL080, given by the device tree */
+	if (of_device_is_compatible(np, "bflb,bl808-dma"))
+		vd = &vendor_bl808;
+	else if (of_device_is_compatible(np, "bflb,bl808-mm-dma"))
+		vd = &vendor_bl808_mm;
 
 	ret = amba_request_regions(adev, NULL);
 	if (ret)
@@ -2844,12 +2883,18 @@ static int pl08x_probe(struct amba_device *adev, const struct amba_id *id)
 		writel(0x000000FF, pl08x->base + PL080_ERR_CLEAR);
 	writel(0x000000FF, pl08x->base + PL080_TC_CLEAR);
 
-	/* Attach the interrupt handler */
-	ret = request_irq(adev->irq[0], pl08x_irq, 0, DRIVER_NAME, pl08x);
-	if (ret) {
-		dev_err(&adev->dev, "%s failed to request interrupt %d\n",
-			__func__, adev->irq[0]);
-		goto out_no_irq;
+	/* Attach the interrupt handler, some variants have one IRQ per channel */
+	for (num_irqs = 0; num_irqs < AMBA_NR_IRQS; num_irqs++) {
+		if (num_irqs && !adev->irq[num_irqs])
+			break;
+
+		ret = request_irq(adev->irq[num_irqs], pl08x_irq, 0,
+				  DRIVER_NAME, pl08x);
+		if (ret) {
+			dev_err(&adev->dev, "%s failed to request interrupt %d\n",
+				__func__, adev->irq[num_irqs]);
+			goto out_no_irq;
+		}
 	}
 
 	/* Initialize physical channels */
@@ -2863,7 +2908,11 @@ static int pl08x_probe(struct amba_device *adev, const struct amba_id *id)
 		struct pl08x_phy_chan *ch = &pl08x->phy_chans[i];
 
 		ch->id = i;
-		ch->base = pl08x->base + PL080_Cx_BASE(i);
+		if (vd->channel_stride)
+			ch->base = pl08x->base + PL080_Cx_BASE(0) +
+				   i * vd->channel_stride;
+		else
+			ch->base = pl08x->base + PL080_Cx_BASE(i);
 		if (vd->ftdmac020) {
 			/* FTDMA020 has a special channel busy register */
 			ch->reg_busy = ch->base + FTDMAC020_CH_BUSY;
@@ -2962,8 +3011,9 @@ out_no_slave:
 out_no_memcpy:
 	kfree(pl08x->phy_chans);
 out_no_phychans:
-	free_irq(adev->irq[0], pl08x);
 out_no_irq:
+	while (num_irqs--)
+		free_irq(adev->irq[num_irqs], pl08x);
 	dma_pool_destroy(pl08x->pool);
 out_no_lli_pool:
 out_no_platdata:
