@@ -514,6 +514,17 @@
 			rockchip,hw-tshut-polarity = <0>;
 		};
 
+		audio_adc: audio-codec@20bf0000 {
+			compatible = "rockchip,rv1126b-audio-adc";
+			reg = <0x0 0x20bf0000 0x0 0x1000>;
+			clocks = <&cru MCLK_AUDIO_ADC_BUS>, <&cru PCLK_AUDIO_ADC_BUS>;
+			clock-names = "mclk", "pclk";
+			resets = <&cru SRST_M_AUDIO_ADC_BUS>;
+			rockchip,grf = <&grf>;
+			#sound-dai-cells = <0>;
+			status = "disabled";
+		};
+
 		i2c0: i2c@21100000 {
 			compatible = "rockchip,rv1126b-i2c", "rockchip,rk3399-i2c";
 			reg = <0x0 0x21100000 0x0 0x1000>;
@@ -910,6 +921,7 @@
 			max-frequency = <200000000>;
 			status = "disabled";
 		};
+
 		dsi_dphy: phy@22110000 {
 			compatible = "rockchip,rv1126b-dsi-dphy", "rockchip,rv1126-dsi-dphy";
 			reg = <0x0 0x22110000 0x0 0x500>;
