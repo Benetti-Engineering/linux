@@ -88,7 +88,7 @@
 
 			pinctrl: pinctrl@8c4 {
 				compatible = "bflb,bl808-pinctrl";
-				reg = <0x8c4 0xb8>, <0x154 0x8>;
+				reg = <0x8c4 0xb8>, <0x154 0x8>, <0x144 0x4>;
 				interrupt-parent = <&mcu_intc>;
 				interrupts = <44>;
 				gpio-controller;
@@ -192,6 +192,17 @@
 			clocks = <&glb CLK_GLB_TIMER>, <&f32k>;
 			clock-names = "bus", "f32k";
 			resets = <&glb RST_GLB_TIMER>;
+		};
+
+		ir: ir-receiver@2000a600 {
+			compatible = "bflb,bl808-ir";
+			reg = <0x2000a600 0x100>;
+			interrupt-parent = <&mcu_intc>;
+			interrupts = <20>;
+			clocks = <&glb CLK_GLB_IR>, <&glb CLK_GLB_IR_REF>;
+			clock-names = "bus", "ref";
+			resets = <&glb RST_GLB_IR>;
+			status = "disabled";
 		};
 
 		i2c1: i2c@2000a900 {
