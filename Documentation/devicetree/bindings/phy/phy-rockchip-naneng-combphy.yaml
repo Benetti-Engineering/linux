@@ -17,17 +17,20 @@ properties:
       - rockchip,rk3568-naneng-combphy
       - rockchip,rk3576-naneng-combphy
       - rockchip,rk3588-naneng-combphy
+      - rockchip,rv1126b-naneng-combphy
 
   reg:
     maxItems: 1
 
   clocks:
+    minItems: 2
     items:
       - description: reference clock
       - description: apb clock
       - description: pipe clock
 
   clock-names:
+    minItems: 2
     items:
       - const: ref
       - const: apb
@@ -112,6 +115,7 @@ allOf:
             enum:
               - rockchip,rk3528-naneng-combphy
               - rockchip,rk3588-naneng-combphy
+              - rockchip,rv1126b-naneng-combphy
     then:
       properties:
         resets:
@@ -120,6 +124,23 @@ allOf:
           minItems: 2
       required:
         - reset-names
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: rockchip,rv1126b-naneng-combphy
+    then:
+      properties:
+        clocks:
+          maxItems: 2
+        clock-names:
+          maxItems: 2
+    else:
+      properties:
+        clocks:
+          minItems: 3
+        clock-names:
+          minItems: 3
 
 additionalProperties: false
 
