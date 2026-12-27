@@ -27,6 +27,9 @@
 #define  GLB_ADC_CLK_EN			8
 #define  GLB_ADC_CLK_SEL_XCLK		BIT(7)
 #define  GLB_ADC_CLK_DIV		0
+#define GLB_DMA_CFG0			0x130
+#define  GLB_DMA0_CH_CLK_EN		GENMASK(31, 24)
+#define GLB_DMA_CFG2			0x138
 #define GLB_UART_CFG0			0x150
 #define  GLB_UART_CLK_SEL_XCLK		BIT(22)
 #define  GLB_UART_CLK_SEL_160M		BIT(7)
@@ -56,11 +59,14 @@
 #define GLB_SWRST_CFG1			0x544
 #define GLB_SWRST_CFG2			0x548
 #define  GLB_WDT_RESET_MM_EN		BIT(6)
+#define GLB_CGEN_CFG0			0x580
+#define  GLB_CGEN_DMA			3
 #define GLB_CGEN_CFG1			0x584
 #define  GLB_CGEN_GPIP			2
 #define  GLB_CGEN_SEC_ENG		4
 #define  GLB_CGEN_EFUSE			7
 #define  GLB_CGEN_SFLASH		11
+#define  GLB_CGEN_DMA0			12
 #define  GLB_CGEN_UART0			16
 #define  GLB_CGEN_UART1			17
 #define  GLB_CGEN_SPI0			18
@@ -73,6 +79,7 @@
 #define  GLB_CGEN_USB			19
 #define  GLB_CGEN_SDH			22
 #define  GLB_CGEN_EMAC			23
+#define  GLB_CGEN_DMA2			24
 
 #define MM_GLB_CLK_CTRL_CPU		0x00
 #define  MM_GLB_XCLK_SEL		10
@@ -202,6 +209,45 @@ static int bl808_glb_i2c_spi_init(struct device *dev, struct bl808_clk *priv)
 					  GLB_CGEN_SFLASH, 0, &priv->lock);
 
 	return PTR_ERR_OR_ZERO(hws[CLK_GLB_SFLASH]);
+}
+
+/* These run from the bus clock too. DMA0 and DMA2 share a gate and have their own */
+static int bl808_glb_dma_init(struct device *dev, struct bl808_clk *priv)
+{
+	struct clk_hw **hws = priv->hws.hws;
+	u32 val;
+
+	/* Each channel of DMA0 has a gate too: leave them open */
+	val = readl(priv->base + GLB_DMA_CFG0);
+	writel(val | GLB_DMA0_CH_CLK_EN, priv->base + GLB_DMA_CFG0);
+
+	/* The request lines go to DMA0 or to DMA1, that is not supported */
+	writel(0, priv->base + GLB_DMA_CFG2);
+
+	hws[CLK_GLB_DMA] =
+		devm_clk_hw_register_gate(dev, "dma", NULL, 0,
+					  priv->base + GLB_CGEN_CFG0,
+					  GLB_CGEN_DMA, 0, &priv->lock);
+	if (IS_ERR(hws[CLK_GLB_DMA]))
+		return PTR_ERR(hws[CLK_GLB_DMA]);
+
+	hws[CLK_GLB_DMA0] =
+		devm_clk_hw_register_gate_parent_hw(dev, "dma0",
+						    hws[CLK_GLB_DMA], 0,
+						    priv->base + GLB_CGEN_CFG1,
+						    GLB_CGEN_DMA0, 0,
+						    &priv->lock);
+	if (IS_ERR(hws[CLK_GLB_DMA0]))
+		return PTR_ERR(hws[CLK_GLB_DMA0]);
+
+	hws[CLK_GLB_DMA2] =
+		devm_clk_hw_register_gate_parent_hw(dev, "dma2",
+						    hws[CLK_GLB_DMA], 0,
+						    priv->base + GLB_CGEN_CFG2,
+						    GLB_CGEN_DMA2, 0,
+						    &priv->lock);
+
+	return PTR_ERR_OR_ZERO(hws[CLK_GLB_DMA2]);
 }
 
 /*
@@ -416,6 +462,10 @@ static int bl808_glb_init(struct device *dev, struct bl808_clk *priv)
 	if (ret)
 		return ret;
 
+	ret = bl808_glb_dma_init(dev, priv);
+	if (ret)
+		return ret;
+
 	return bl808_glb_uart_init(dev, priv);
 }
 
@@ -437,7 +487,7 @@ static const struct bl808_reset_map bl808_glb_resets[] = {
 
 static const struct bl808_clk_desc bl808_glb_desc = {
 	.init		= bl808_glb_init,
-	.num_clks	= CLK_GLB_ADC + 1,
+	.num_clks	= CLK_GLB_DMA2 + 1,
 	.resets		= bl808_glb_resets,
 	.num_resets	= ARRAY_SIZE(bl808_glb_resets),
 };
