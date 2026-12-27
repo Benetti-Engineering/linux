@@ -31,6 +31,7 @@ select:
           - rockchip,rk3576-pmu
           - rockchip,rk3588-pmu
           - rockchip,rv1126-pmu
+          - rockchip,rv1126b-pmu
 
   required:
     - compatible
@@ -51,6 +52,7 @@ properties:
           - rockchip,rk3576-pmu
           - rockchip,rk3588-pmu
           - rockchip,rv1126-pmu
+          - rockchip,rv1126b-pmu
       - const: syscon
       - const: simple-mfd
 
