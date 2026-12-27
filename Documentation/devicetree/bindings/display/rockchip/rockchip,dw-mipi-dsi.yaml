@@ -22,6 +22,7 @@ properties:
           - rockchip,rk3506-mipi-dsi
           - rockchip,rk3568-mipi-dsi
           - rockchip,rv1126-mipi-dsi
+          - rockchip,rv1126b-mipi-dsi
       - const: snps,dw-mipi-dsi
 
   interrupts:
@@ -79,6 +80,7 @@ allOf:
               - rockchip,rk3506-mipi-dsi
               - rockchip,rk3568-mipi-dsi
               - rockchip,rv1126-mipi-dsi
+              - rockchip,rv1126b-mipi-dsi
 
     then:
       properties:
