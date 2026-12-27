@@ -21,6 +21,8 @@ select:
         enum:
           - arm,pl080
           - arm,pl081
+          - bflb,bl808-dma
+          - bflb,bl808-mm-dma
   required:
     - compatible
 
@@ -36,6 +38,11 @@ properties:
           - const: faraday,ftdma020
           - const: arm,pl080
           - const: arm,primecell
+      - items:
+          - enum:
+              - bflb,bl808-dma # in the MCU domain
+              - bflb,bl808-mm-dma # in the multimedia domain
+          - const: arm,primecell
 
   reg:
     maxItems: 1
@@ -43,7 +50,9 @@ properties:
 
   interrupts:
     minItems: 1
-    description: The PL08x interrupt number
+    maxItems: 8
+    description:
+      The PL08x interrupt number, or one for each channel in bflb,bl808-mm-dma
 
   clocks:
     minItems: 1
