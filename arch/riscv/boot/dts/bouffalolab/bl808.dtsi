@@ -230,6 +230,20 @@
 			status = "disabled";
 		};
 
+		pdm: pdm@2000ac00 {
+			compatible = "bflb,bl808-pdm";
+			reg = <0x2000ac00 0x100>;
+			interrupt-parent = <&mcu_intc>;
+			interrupts = <22>;
+			clocks = <&glb CLK_GLB_PDM>, <&glb CLK_GLB_PDM_REF>;
+			clock-names = "bus", "ref";
+			resets = <&glb RST_GLB_PDM>;
+			dmas = <&dma0 18 1>;
+			dma-names = "rx";
+			#sound-dai-cells = <0>;
+			status = "disabled";
+		};
+
 		sflash: spi@2000b000 {
 			compatible = "bflb,bl808-sflash";
 			reg = <0x2000b000 0x1000>;
