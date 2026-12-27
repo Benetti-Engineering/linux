@@ -47,22 +47,46 @@
 		};
 	};
 
+	/* Playback and capture share the clocks of SAI2 */
 	sound {
 		compatible = "simple-audio-card";
 		simple-audio-card,name = "Luckfox Aura";
-		simple-audio-card,format = "i2s";
-		simple-audio-card,bitclock-master = <&sound_cpu>;
-		simple-audio-card,frame-master = <&sound_cpu>;
-		simple-audio-card,widgets = "Headphone", "Headphones";
+		simple-audio-card,widgets = "Headphone", "Headphones",
+					    "Microphone", "Microphone";
 		simple-audio-card,routing = "Headphones", "OUTL",
-					    "Headphones", "OUTR";
+					    "Headphones", "OUTR",
+					    "MIC", "Microphone";
+		#address-cells = <1>;
+		#size-cells = <0>;
 
-		sound_cpu: simple-audio-card,cpu {
-			sound-dai = <&sai2>;
+		simple-audio-card,dai-link@0 {
+			reg = <0>;
+			format = "i2s";
+			bitclock-master = <&playback_cpu>;
+			frame-master = <&playback_cpu>;
+
+			playback_cpu: cpu {
+				sound-dai = <&sai2>;
+			};
+
+			codec {
+				sound-dai = <&audio_dac>;
+			};
 		};
 
-		simple-audio-card,codec {
-			sound-dai = <&audio_dac>;
+		simple-audio-card,dai-link@1 {
+			reg = <1>;
+			format = "i2s";
+			bitclock-master = <&capture_cpu>;
+			frame-master = <&capture_cpu>;
+
+			capture_cpu: cpu {
+				sound-dai = <&sai2>;
+			};
+
+			codec {
+				sound-dai = <&audio_adc>;
+			};
 		};
 	};
 
@@ -147,6 +171,14 @@
 			};
 		};
 	};
+};
+
+/*
+ * One of the two audio ADCs of the SoC. The first has its input on test points
+ * and the second has the microphone of the board.
+ */
+&audio_adc {
+	status = "okay";
 };
 
 &audio_dac {
@@ -279,7 +311,7 @@
 	status = "okay";
 };
 
-/* Wired to the audio DAC inside of the SoC, no pins needed */
+/* Wired to the audio DAC and ADC inside of the SoC, no pins needed */
 &sai2 {
 	status = "okay";
 };
