@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/sound/bflb,bl808-pdm.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Bouffalo Lab BL808 PDM controller
+
+description:
+  Records from up to three digital microphones. The first two are the left and
+  the right one of the first data line, the third is the left one of the second.
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+allOf:
+  - $ref: dai-common.yaml#
+
+properties:
+  compatible:
+    const: bflb,bl808-pdm
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: bus clock
+      - description: reference clock, the one of the microphones is divided from it
+
+  clock-names:
+    items:
+      - const: bus
+      - const: ref
+
+  resets:
+    maxItems: 1
+
+  dmas:
+    maxItems: 1
+
+  dma-names:
+    const: rx
+
+  '#sound-dai-cells':
+    const: 0
+
+  port:
+    $ref: audio-graph-port.yaml#
+    unevaluatedProperties: false
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+  - clock-names
+  - resets
+  - dmas
+  - dma-names
+  - '#sound-dai-cells'
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/bflb,bl808-clk.h>
+    #include <dt-bindings/reset/bflb,bl808-reset.h>
+
+    pdm@2000ac00 {
+        compatible = "bflb,bl808-pdm";
+        reg = <0x2000ac00 0x100>;
+        interrupts = <22>;
+        clocks = <&glb CLK_GLB_PDM>, <&glb CLK_GLB_PDM_REF>;
+        clock-names = "bus", "ref";
+        resets = <&glb RST_GLB_PDM>;
+        dmas = <&dma0 18 1>;
+        dma-names = "rx";
+        #sound-dai-cells = <0>;
+    };
