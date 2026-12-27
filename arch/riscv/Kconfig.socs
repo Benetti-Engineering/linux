@@ -15,6 +15,7 @@ config ARCH_ANLOGIC
 config ARCH_BOUFFALOLAB
 	bool "Bouffalo Lab SoCs"
 	depends on MMU
+	select ARM_AMBA
 	select ERRATA_THEAD
 	help
 	  This enables support for Bouffalo Lab SoC platform hardware.
