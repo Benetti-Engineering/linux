@@ -35,6 +35,8 @@
 #define CLK_GLB_DMA		23
 #define CLK_GLB_DMA0		24
 #define CLK_GLB_DMA2		25
+#define CLK_GLB_I2S		26
+#define CLK_GLB_I2S_REF		27
 
 /* MM_GLB: clocks of the multimedia domain */
 #define CLK_MM_XCLK		0

@@ -22,6 +22,7 @@
 #define RST_GLB_SEC_ENG		10
 #define RST_GLB_PWM		11
 #define RST_GLB_GPIP		12
+#define RST_GLB_I2S		13
 
 /* MM_GLB: resets of the multimedia domain */
 #define RST_MM_UART0		0
