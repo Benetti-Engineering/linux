@@ -24427,6 +24427,14 @@ F:	Documentation/devicetree/bindings/sound/rockchip,rk3308-codec.yaml
 F:	sound/soc/codecs/rk3308_codec.c
 F:	sound/soc/codecs/rk3308_codec.h
 
+ROCKCHIP RV1126B DMA DRIVER
+M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
+L:	dmaengine@vger.kernel.org
+L:	linux-rockchip@lists.infradead.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/dma/rockchip,rv1126b-dma.yaml
+F:	drivers/dma/rockchip-dma.c
+
 ROCKCHIP RV1126B RTC DRIVER
 M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
 L:	linux-rockchip@lists.infradead.org
