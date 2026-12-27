@@ -1287,6 +1287,25 @@ static const struct vop_data rv1126_vop = {
 	.lut_size = 1024,
 };
 
+static const struct vop_output rv1126b_output = {
+	.mipi_dclk_pol = VOP_REG(PX30_DSP_CTRL0, 0x1, 25),
+	.mipi_pin_pol = VOP_REG(PX30_DSP_CTRL0, 0x7, 26),
+	.mipi_en = VOP_REG(PX30_DSP_CTRL0, 0x1, 24),
+};
+
+static const struct vop_data rv1126b_vop = {
+	.version = VOP_VERSION(2, 0xf),
+	.intr = &px30_intr,
+	.common = &rv1126_common,
+	.modeset = &rv1126_modeset,
+	.output = &rv1126b_output,
+	.misc = &rv1126_misc,
+	.win = rv1126_vop_win_data,
+	.win_size = ARRAY_SIZE(rv1126_vop_win_data),
+	.max_output = { 1920, 1080 },
+	.lut_size = 256,
+};
+
 static const struct of_device_id vop_driver_dt_match[] = {
 	{ .compatible = "rockchip,rk3036-vop",
 	  .data = &rk3036_vop },
@@ -1318,6 +1337,8 @@ static const struct of_device_id vop_driver_dt_match[] = {
 	  .data = &rk3506_vop },
 	{ .compatible = "rockchip,rv1126-vop",
 	  .data = &rv1126_vop },
+	{ .compatible = "rockchip,rv1126b-vop",
+	  .data = &rv1126b_vop },
 	{},
 };
 MODULE_DEVICE_TABLE(of, vop_driver_dt_match);
