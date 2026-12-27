@@ -145,6 +145,18 @@ menuconfig RC_DEVICES
 
 if RC_DEVICES
 
+config IR_BL808
+	tristate "Bouffalo Lab BL808 IR receiver"
+	depends on ARCH_BOUFFALOLAB || COMPILE_TEST
+	depends on COMMON_CLK && HAS_IOMEM
+	help
+	   Say Y if you want to use the IR receiver of Bouffalo Lab BL808. It
+	   needs a demodulator connected to one of the pins from GPIO9 to
+	   GPIO23, and works with all the protocols that the kernel decodes.
+
+	   To compile this driver as a module, choose M here: the module will
+	   be called bl808-ir.
+
 config IR_ENE
 	tristate "ENE eHome Receiver/Transceiver (pnp id: ENE0100/ENE02xxx)"
 	depends on PNP || COMPILE_TEST
