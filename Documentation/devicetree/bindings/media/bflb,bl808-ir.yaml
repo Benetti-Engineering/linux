@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/media/bflb,bl808-ir.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Bouffalo Lab BL808 IR receiver
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+allOf:
+  - $ref: rc.yaml#
+
+properties:
+  compatible:
+    const: bflb,bl808-ir
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: bus clock
+      - description: reference clock, the pulses are measured with it
+
+  clock-names:
+    items:
+      - const: bus
+      - const: ref
+
+  resets:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+  - clock-names
+  - resets
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/bflb,bl808-clk.h>
+    #include <dt-bindings/reset/bflb,bl808-reset.h>
+
+    ir-receiver@2000a600 {
+        compatible = "bflb,bl808-ir";
+        reg = <0x2000a600 0x100>;
+        interrupts = <20>;
+        clocks = <&glb CLK_GLB_IR>, <&glb CLK_GLB_IR_REF>;
+        clock-names = "bus", "ref";
+        resets = <&glb RST_GLB_IR>;
+        linux,rc-map-name = "rc-empty";
+    };
