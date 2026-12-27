@@ -14,6 +14,7 @@
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/reset.h>
 #include <linux/rtc.h>
 #include <linux/slab.h>
 
@@ -26,11 +27,13 @@
 #define  RTC_CCR_MASK		BIT(1)
 #define  RTC_CCR_EN		BIT(2)
 #define  RTC_CCR_WEN		BIT(3)
+#define  RTC_CCR_PSEN		BIT(4)
 #define RTC_STAT		0x10
 #define  RTC_STAT_BIT		BIT(0)
 #define RTC_RSTAT		0x14
 #define RTC_EOI			0x18
 #define RTC_VER			0x1C
+#define RTC_CPSR		0x20
 
 struct xgene_rtc_dev {
 	struct rtc_device *rtc;
@@ -136,6 +139,10 @@ static irqreturn_t xgene_rtc_interrupt(int irq, void *id)
 static int xgene_rtc_probe(struct platform_device *pdev)
 {
 	struct xgene_rtc_dev *pdata;
+	struct reset_control *rst;
+	unsigned long rate;
+	struct clk *pclk;
+	u32 ccr;
 	int ret;
 	int irq;
 
@@ -167,12 +174,37 @@ static int xgene_rtc_probe(struct platform_device *pdev)
 		dev_err(&pdev->dev, "Couldn't get the clock for RTC\n");
 		return -ENODEV;
 	}
+
+	pclk = devm_clk_get_optional_enabled(&pdev->dev, "pclk");
+	if (IS_ERR(pclk))
+		return dev_err_probe(&pdev->dev, PTR_ERR(pclk),
+				     "Couldn't get the APB clock\n");
+
+	rst = devm_reset_control_get_optional_exclusive_deasserted(&pdev->dev,
+								   NULL);
+	if (IS_ERR(rst))
+		return dev_err_probe(&pdev->dev, PTR_ERR(rst),
+				     "Couldn't get the reset\n");
+
 	ret = clk_prepare_enable(pdata->clk);
 	if (ret)
 		return ret;
 
+	ccr = RTC_CCR_EN;
+	if (of_device_is_compatible(pdev->dev.of_node, "d-robotics,x5-rtc")) {
+		/* Divide the counter clock down to one tick per second */
+		rate = clk_get_rate(pdata->clk);
+		if (!rate || rate > U32_MAX) {
+			clk_disable_unprepare(pdata->clk);
+			return dev_err_probe(&pdev->dev, -EINVAL,
+					     "Invalid clock rate %lu\n", rate);
+		}
+		writel(rate, pdata->csr_base + RTC_CPSR);
+		ccr |= RTC_CCR_PSEN;
+	}
+
 	/* Turn on the clock and the crystal */
-	writel(RTC_CCR_EN, pdata->csr_base + RTC_CCR);
+	writel(ccr, pdata->csr_base + RTC_CCR);
 
 	ret = device_init_wakeup(&pdev->dev, true);
 	if (ret) {
@@ -256,6 +288,7 @@ static SIMPLE_DEV_PM_OPS(xgene_rtc_pm_ops, xgene_rtc_suspend, xgene_rtc_resume);
 #ifdef CONFIG_OF
 static const struct of_device_id xgene_rtc_of_match[] = {
 	{.compatible = "apm,xgene-rtc" },
+	{.compatible = "d-robotics,x5-rtc" },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, xgene_rtc_of_match);

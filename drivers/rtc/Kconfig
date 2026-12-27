@@ -2006,12 +2006,12 @@ config RTC_DRV_MT7622
 	  will be called rtc-mt7622.
 
 config RTC_DRV_XGENE
-	tristate "APM X-Gene RTC"
+	tristate "APM X-Gene and D-Robotics X5 RTC"
 	depends on HAS_IOMEM
-	depends on ARCH_XGENE || COMPILE_TEST
+	depends on ARCH_XGENE || ARCH_D_ROBOTICS || COMPILE_TEST
 	help
-	  If you say yes here you get support for the APM X-Gene SoC real time
-	  clock.
+	  If you say yes here you get support for the Synopsys DesignWare
+	  APB real time clock of the APM X-Gene and D-Robotics X5 SoCs.
 
 	  This driver can also be built as a module, if so, the module
 	  will be called "rtc-xgene".
