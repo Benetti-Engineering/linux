@@ -5,6 +5,7 @@
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/interrupt-controller/irq.h>
 #include <dt-bindings/pinctrl/rockchip.h>
+#include <dt-bindings/power/rockchip,rv1126b-power-controller.h>
 #include <dt-bindings/reset/rockchip,rv1126b-cru.h>
 
 / {
@@ -111,6 +112,12 @@
 			cache-sets = <512>;
 			cache-unified;
 		};
+	};
+
+	display_subsystem: display-subsystem {
+		compatible = "rockchip,display-subsystem";
+		ports = <&vop_out>;
+		status = "disabled";
 	};
 
 	pinctrl: pinctrl {
@@ -289,6 +296,36 @@
 			reg = <0x0 0x201a0000 0x0 0x50000>;
 		};
 
+		qos_npu: qos@20340000 {
+			compatible = "rockchip,rv1126b-qos", "syscon";
+			reg = <0x0 0x20340000 0x0 0x20>;
+		};
+
+		qos_decom: qos@20380000 {
+			compatible = "rockchip,rv1126b-qos", "syscon";
+			reg = <0x0 0x20380000 0x0 0x20>;
+		};
+
+		qos_rkjpeg: qos@20380200 {
+			compatible = "rockchip,rv1126b-qos", "syscon";
+			reg = <0x0 0x20380200 0x0 0x20>;
+		};
+
+		qos_rkvdec: qos@20380300 {
+			compatible = "rockchip,rv1126b-qos", "syscon";
+			reg = <0x0 0x20380300 0x0 0x20>;
+		};
+
+		qos_vop: qos@20380400 {
+			compatible = "rockchip,rv1126b-qos", "syscon";
+			reg = <0x0 0x20380400 0x0 0x20>;
+		};
+
+		qos_aiisp: qos@203b0000 {
+			compatible = "rockchip,rv1126b-qos", "syscon";
+			reg = <0x0 0x203b0000 0x0 0x20>;
+		};
+
 		i2c2: i2c@20800000 {
 			compatible = "rockchip,rv1126b-i2c", "rockchip,rk3399-i2c";
 			reg = <0x0 0x20800000 0x0 0x1000>;
@@ -309,6 +346,41 @@
 			reg-io-width = <4>;
 			reg-shift = <2>;
 			status = "disabled";
+		};
+
+		pmu: power-management@20838000 {
+			compatible = "rockchip,rv1126b-pmu", "syscon", "simple-mfd";
+			reg = <0x0 0x20838000 0x0 0x400>;
+
+			power: power-controller {
+				compatible = "rockchip,rv1126b-power-controller";
+				#power-domain-cells = <1>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				power-domain@RV1126B_PD_NPU {
+					reg = <RV1126B_PD_NPU>;
+					clocks = <&cru HCLK_RKNN>;
+					pm_qos = <&qos_npu>;
+					#power-domain-cells = <0>;
+				};
+
+				power-domain@RV1126B_PD_VDO {
+					reg = <RV1126B_PD_VDO>;
+					clocks = <&cru ACLK_RKVDEC_ROOT>;
+					pm_qos = <&qos_vop>,
+						 <&qos_rkvdec>,
+						 <&qos_rkjpeg>,
+						 <&qos_decom>;
+					#power-domain-cells = <0>;
+				};
+
+				power-domain@RV1126B_PD_AIISP {
+					reg = <RV1126B_PD_AIISP>;
+					pm_qos = <&qos_aiisp>;
+					#power-domain-cells = <0>;
+				};
+			};
 		};
 
 		rng@20950000 {
@@ -559,6 +631,21 @@
 			};
 		};
 
+		usb3phy: phy@21410000 {
+			compatible = "rockchip,rv1126b-naneng-combphy";
+			reg = <0x0 0x21410000 0x0 0x10000>;
+			clocks = <&cru CLK_REF_PIPEPHY>, <&cru PCLK_PIPEPHY>;
+			clock-names = "ref", "apb";
+			assigned-clocks = <&cru CLK_REF_PIPEPHY>;
+			assigned-clock-rates = <100000000>;
+			resets = <&cru SRST_REF_PIPEPHY>, <&cru SRST_P_PIPEPHY>;
+			reset-names = "phy", "apb";
+			rockchip,pipe-grf = <&grf>;
+			rockchip,pipe-phy-grf = <&grf>;
+			#phy-cells = <1>;
+			status = "disabled";
+		};
+
 		emmc: mmc@21470000 {
 			compatible = "rockchip,rv1126b-dw-mshc", "rockchip,rk3288-dw-mshc";
 			reg = <0x0 0x21470000 0x0 0x4000>;
@@ -694,6 +781,80 @@
 			max-frequency = <200000000>;
 			status = "disabled";
 		};
+		dsi_dphy: phy@22110000 {
+			compatible = "rockchip,rv1126b-dsi-dphy", "rockchip,rv1126-dsi-dphy";
+			reg = <0x0 0x22110000 0x0 0x500>;
+			clocks = <&xin24m>, <&cru PCLK_DSIPHY>;
+			clock-names = "ref", "pclk";
+			power-domains = <&power RV1126B_PD_VDO>;
+			resets = <&cru SRST_P_DSIPHY>;
+			reset-names = "apb";
+			#phy-cells = <0>;
+			status = "disabled";
+		};
+
+		dsi: dsi@22120000 {
+			compatible = "rockchip,rv1126b-mipi-dsi", "snps,dw-mipi-dsi";
+			reg = <0x0 0x22120000 0x0 0x500>;
+			interrupts = <GIC_SPI 167 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru PCLK_MIPI_DSI>;
+			clock-names = "pclk";
+			phys = <&dsi_dphy>;
+			phy-names = "dphy";
+			power-domains = <&power RV1126B_PD_VDO>;
+			resets = <&cru SRST_P_MIPI_DSI>;
+			reset-names = "apb";
+			rockchip,grf = <&grf>;
+			status = "disabled";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				dsi_in: port@0 {
+					reg = <0>;
+
+					dsi_in_vop: endpoint {
+						remote-endpoint = <&vop_out_dsi>;
+					};
+				};
+
+				dsi_out: port@1 {
+					reg = <1>;
+				};
+			};
+		};
+
+		vop: vop@22150000 {
+			compatible = "rockchip,rv1126b-vop";
+			reg = <0x0 0x22150000 0x0 0x300>, <0x0 0x22150a00 0x0 0x400>;
+			interrupts = <GIC_SPI 139 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru ACLK_VOP>, <&cru DCLK_VOP>, <&cru HCLK_VOP>;
+			clock-names = "aclk_vop", "dclk_vop", "hclk_vop";
+			iommus = <&vop_mmu>;
+			power-domains = <&power RV1126B_PD_VDO>;
+			resets = <&cru SRST_A_VOP>, <&cru SRST_H_VOP>, <&cru SRST_D_VOP>;
+			reset-names = "axi", "ahb", "dclk";
+			status = "disabled";
+
+			vop_out: port {
+				vop_out_dsi: endpoint {
+					remote-endpoint = <&dsi_in_vop>;
+				};
+			};
+		};
+
+		vop_mmu: iommu@22150f00 {
+			compatible = "rockchip,rv1126b-iommu", "rockchip,rk3568-iommu";
+			reg = <0x0 0x22150f00 0x0 0x100>;
+			interrupts = <GIC_SPI 139 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru ACLK_VOP>, <&cru HCLK_VOP>;
+			clock-names = "aclk", "iface";
+			power-domains = <&power RV1126B_PD_VDO>;
+			#iommu-cells = <0>;
+			status = "disabled";
+		};
+
 	};
 };
 
