@@ -436,6 +436,17 @@ config BD79703
 	  Say yes here to build support for ROHM Semiconductor BD79703 Digital
 	  to Analog Converter (DAC).
 
+config BL808_DAC
+	tristate "Bouffalo Lab BL808 DAC driver"
+	depends on ARCH_BOUFFALOLAB || COMPILE_TEST
+	depends on COMMON_CLK && HAS_IOMEM
+	help
+	  Say yes here to build support for the DAC of Bouffalo Lab BL808, that
+	  has two outputs with a resolution of 10 bits.
+
+	  To compile this driver as a module, choose M here: the module will be
+	  called bl808-dac.
+
 config CIO_DAC
 	tristate "Measurement Computing CIO-DAC IIO driver"
 	depends on X86 && (ISA_BUS || PC104)
