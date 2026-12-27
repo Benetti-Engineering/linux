@@ -14,6 +14,7 @@
 	aliases {
 		ethernet0 = &gmac;
 		mmc0 = &sdmmc0;
+		mmc1 = &sdmmc1;
 		rtc0 = &rtc;
 	};
 
@@ -45,6 +46,14 @@
 			gpios = <&gpio0 RK_PC7 GPIO_ACTIVE_HIGH>;
 			linux,default-trigger = "heartbeat";
 		};
+	};
+
+	sdio_pwrseq: sdio-pwrseq {
+		compatible = "mmc-pwrseq-simple";
+		pinctrl-names = "default";
+		pinctrl-0 = <&wifi_reg_on>;
+		post-power-on-delay-ms = <200>;
+		reset-gpios = <&gpio3 RK_PB6 GPIO_ACTIVE_LOW>;
 	};
 
 	/* Playback and capture share the clocks of SAI2 */
@@ -130,6 +139,16 @@
 		regulator-min-microvolt = <3300000>;
 		regulator-max-microvolt = <3300000>;
 		vin-supply = <&vcc_3v3>;
+	};
+
+	vcc3v3_wifi: regulator-vcc3v3-wifi {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc3v3_wifi";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		vin-supply = <&vcc5v0_sys>;
 	};
 
 	vcc5v0_host: regulator-vcc5v0-host {
@@ -304,6 +323,12 @@
 			rockchip,pins = <6 RK_PB4 RK_FUNC_GPIO &pcfg_pull_none>;
 		};
 	};
+
+	wifi {
+		wifi_reg_on: wifi-reg-on {
+			rockchip,pins = <3 RK_PB6 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
 };
 
 /* Keeps the time with a battery on the 2-pin connector */
@@ -336,9 +361,34 @@
 	status = "okay";
 };
 
+/* Wi-Fi and Bluetooth module, with 1.8 V I/O lines */
+&sdmmc1 {
+	bus-width = <4>;
+	cap-sd-highspeed;
+	cap-sdio-irq;
+	keep-power-in-suspend;
+	mmc-pwrseq = <&sdio_pwrseq>;
+	no-mmc;
+	no-sd;
+	non-removable;
+	pinctrl-names = "default";
+	pinctrl-0 = <&sdmmc1_bus4>, <&sdmmc1_clk>, <&sdmmc1_cmd>;
+	vmmc-supply = <&vcc3v3_wifi>;
+	vqmmc-supply = <&vcc_1v8>;
+	status = "okay";
+};
+
 &uart0 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&uart0m2_xfer>;
+	status = "okay";
+};
+
+/* Bluetooth side of the Wi-Fi module */
+&uart2 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart2m0_xfer>, <&uart2m0_ctsn>, <&uart2m0_rtsn>;
+	uart-has-rtscts;
 	status = "okay";
 };
 
