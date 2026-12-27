@@ -776,10 +776,15 @@ static u32 pl08x_getbytes_chan(struct pl08x_dma_chan *plchan)
 	 * Follow the LLIs to get the number of remaining
 	 * bytes in the currently active transaction.
 	 */
-	clli = readl(ch->reg_lli) & ~PL080_LLI_LM_AHB2;
+	do {
+		clli = readl(ch->reg_lli);
 
-	/* First get the remaining bytes in the active transfer */
-	bytes = get_bytes_in_phy_channel(ch);
+		/* First get the remaining bytes in the active transfer */
+		bytes = get_bytes_in_phy_channel(ch);
+
+		/* Read again if the channel has moved to the next LLI meanwhile */
+	} while (readl(ch->reg_lli) != clli);
+	clli &= ~PL080_LLI_LM_AHB2;
 
 	if (!clli)
 		return bytes;
