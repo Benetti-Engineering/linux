@@ -9,6 +9,7 @@
  * Copyright (C) 2026 Giulio Benetti <giulio.benetti@benettiengineering.com>
  */
 
+#include <linux/bitfield.h>
 #include <linux/bits.h>
 #include <linux/clk-provider.h>
 #include <linux/delay.h>
@@ -53,6 +54,12 @@
 #define  GLB_SPI_CLK_DIV		0
 #define GLB_PDM_CFG0			0x1e0
 #define  GLB_PDM_IO_SEL_PDM		BIT(0)
+#define GLB_DIG_CLK_CFG0		0x250
+#define  GLB_DIG_CLK_SEL		GENMASK(29, 28)
+#define   GLB_DIG_CLK_SEL_XCLK		1
+#define  GLB_DIG_512K_COMP		BIT(25)
+#define  GLB_DIG_512K_EN		24
+#define  GLB_DIG_512K_DIV		GENMASK(22, 16)
 #define GLB_AUDIO_CFG0			0x340
 #define  GLB_AUDIO_PDM_CLK_EN		7
 #define  GLB_AUDIO_PDM_CLK_DIV		0
@@ -344,8 +351,8 @@ static int bl808_glb_pdm_init(struct device *dev, struct bl808_clk *priv)
 }
 
 /*
- * These run from the bus clock, that is not described: the rate is unknown. ADC
- * and IR have another clock too.
+ * These run from the bus clock, that is not described: the rate is unknown. ADC,
+ * DAC and IR have another clock too.
  */
 static int bl808_glb_bus_init(struct device *dev, struct bl808_clk *priv)
 {
@@ -423,7 +430,32 @@ static int bl808_glb_bus_init(struct device *dev, struct bl808_clk *priv)
 						    GLB_IR_CLK_EN, 0,
 						    &priv->lock);
 
-	return PTR_ERR_OR_ZERO(priv->hws.hws[CLK_GLB_IR_REF]);
+	if (IS_ERR(priv->hws.hws[CLK_GLB_IR_REF]))
+		return PTR_ERR(priv->hws.hws[CLK_GLB_IR_REF]);
+
+	/*
+	 * This must be 512 kHz: the divider is 78 or 79, alternated by the
+	 * compensation to get 78.125. The other parents are not always running.
+	 */
+	val = readl(priv->base + GLB_DIG_CLK_CFG0);
+	val &= ~(BIT(GLB_DIG_512K_EN) | GLB_DIG_CLK_SEL | GLB_DIG_512K_DIV);
+	writel(val, priv->base + GLB_DIG_CLK_CFG0);
+	val |= FIELD_PREP(GLB_DIG_CLK_SEL, GLB_DIG_CLK_SEL_XCLK) |
+	       FIELD_PREP(GLB_DIG_512K_DIV, 78) | GLB_DIG_512K_COMP;
+	writel(val, priv->base + GLB_DIG_CLK_CFG0);
+
+	div = devm_clk_hw_register_fixed_factor_index(dev, "dac_div", 0, 0, 8,
+						      625);
+	if (IS_ERR(div))
+		return PTR_ERR(div);
+
+	priv->hws.hws[CLK_GLB_DAC] =
+		devm_clk_hw_register_gate_parent_hw(dev, "dac", div, 0,
+						    priv->base + GLB_DIG_CLK_CFG0,
+						    GLB_DIG_512K_EN, 0,
+						    &priv->lock);
+
+	return PTR_ERR_OR_ZERO(priv->hws.hws[CLK_GLB_DAC]);
 }
 
 /* The UARTs of the MCU domain share the same clock and have a gate each */
@@ -610,7 +642,7 @@ static const struct bl808_reset_map bl808_glb_resets[] = {
 
 static const struct bl808_clk_desc bl808_glb_desc = {
 	.init		= bl808_glb_init,
-	.num_clks	= CLK_GLB_IR_REF + 1,
+	.num_clks	= CLK_GLB_DAC + 1,
 	.resets		= bl808_glb_resets,
 	.num_resets	= ARRAY_SIZE(bl808_glb_resets),
 };
