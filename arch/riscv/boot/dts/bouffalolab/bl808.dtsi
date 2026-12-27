@@ -72,7 +72,7 @@
 			compatible = "bflb,bl808-glb", "simple-mfd";
 			reg = <0x20000000 0x1000>;
 			ranges = <0x0 0x20000000 0x1000>;
-			clocks = <&xtal>;
+			clocks = <&xtal>, <&audio_pll>;
 			#address-cells = <1>;
 			#size-cells = <1>;
 			#clock-cells = <1>;
@@ -117,6 +117,13 @@
 			compatible = "bflb,bl808-trng";
 			reg = <0x20004200 0x100>;
 			clocks = <&glb CLK_GLB_SEC_ENG>;
+		};
+
+		audio_pll: clock-controller@20008750 {
+			compatible = "bflb,bl808-audio-pll";
+			reg = <0x20008750 0x30>;
+			clocks = <&xtal>;
+			#clock-cells = <0>;
 		};
 
 		uart0: serial@2000a000 {
@@ -206,6 +213,20 @@
 			interrupts = <30>;
 			clocks = <&glb CLK_GLB_UART2>;
 			resets = <&glb RST_GLB_UART2>;
+			status = "disabled";
+		};
+
+		i2s: i2s@2000ab00 {
+			compatible = "bflb,bl808-i2s";
+			reg = <0x2000ab00 0x100>;
+			interrupt-parent = <&mcu_intc>;
+			interrupts = <40>;
+			clocks = <&glb CLK_GLB_I2S>, <&glb CLK_GLB_I2S_REF>;
+			clock-names = "bus", "ref";
+			resets = <&glb RST_GLB_I2S>;
+			dmas = <&dma0 16 1>, <&dma0 17 1>;
+			dma-names = "rx", "tx";
+			#sound-dai-cells = <0>;
 			status = "disabled";
 		};
 
