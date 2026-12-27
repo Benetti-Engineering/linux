@@ -627,8 +627,11 @@ static int rockchip_sai_hw_params(struct snd_pcm_substream *substream,
 
 	val |= SAI_XCR_CSR(lanes);
 
-	/* This may sleep, so it has to come before the lock */
-	if (sai->is_master_mode) {
+	/*
+	 * This may sleep, so it has to come before the lock. Without a rate
+	 * from set_sysclk(), somebody else is in charge of the clock.
+	 */
+	if (sai->is_master_mode && sai->mclk_rate) {
 		ret = clk_set_rate(sai->mclk, sai->mclk_rate);
 		if (ret) {
 			dev_err(sai->dev, "Failed to set mclk to %u: %pe\n",
