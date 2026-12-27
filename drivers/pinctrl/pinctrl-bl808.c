@@ -60,11 +60,18 @@
 #define BL808_UART_SIG_NONE		0xf
 #define BL808_NR_UART_SIGS		12
 
+/* Third region: which pin the IR receiver listens to, it must be a GPIO */
+#define BL808_IR_RX_SEL			GENMASK(11, 8)
+#define BL808_IR_RX_PIN_OFFSET		8
+#define BL808_IR_RX_PIN_MIN		9
+#define BL808_IR_RX_NR_PINS		15
+
 #define BL808_NR_PINS			46
 
 struct bl808_pinctrl {
 	void __iomem *base;
 	void __iomem *uart_sig;
+	void __iomem *ir_cfg;
 	/* Protects read-modify-write of the registers */
 	raw_spinlock_t lock;
 	struct gpio_chip gc;
@@ -89,7 +96,7 @@ static const struct pinctrl_pin_desc bl808_pins[] = {
 
 static_assert(ARRAY_SIZE(bl808_pins) == BL808_NR_PINS);
 
-/* There is a group for each pin, all of them can have any function */
+/* There is a group for each pin */
 #define BL808_GROUP(n)	"gpio" #n
 
 static const char * const bl808_groups[] = {
@@ -114,6 +121,7 @@ struct bl808_function {
 	unsigned int val;
 	/* Only for GPIO_FUNC_UART */
 	unsigned int uart_sig;
+	bool ir_rx;
 };
 
 static const struct bl808_function bl808_functions[] = {
@@ -139,6 +147,7 @@ static const struct bl808_function bl808_functions[] = {
 	{ "emac",	8 },
 	{ "analog",	GPIO_FUNC_ANALOG },
 	{ "gpio",	GPIO_FUNC_GPIO },
+	{ "ir-rx",	GPIO_FUNC_GPIO, .ir_rx = true },
 	{ "pwm0",	16 },
 	{ "pwm1",	17 },
 	{ "spi1",	18 },
@@ -209,8 +218,13 @@ static int bl808_get_function_groups(struct pinctrl_dev *pctldev,
 				     const char * const **groups,
 				     unsigned int *ngroups)
 {
-	*groups = bl808_groups;
-	*ngroups = ARRAY_SIZE(bl808_groups);
+	if (bl808_functions[func].ir_rx) {
+		*groups = &bl808_groups[BL808_IR_RX_PIN_MIN];
+		*ngroups = BL808_IR_RX_NR_PINS;
+	} else {
+		*groups = bl808_groups;
+		*ngroups = ARRAY_SIZE(bl808_groups);
+	}
 
 	return 0;
 }
@@ -244,6 +258,17 @@ static void bl808_set_uart_sig(struct bl808_pinctrl *priv, unsigned int pin,
 	}
 }
 
+static void bl808_set_ir_rx_pin(struct bl808_pinctrl *priv, unsigned int pin)
+{
+	u32 val;
+
+	guard(raw_spinlock_irqsave)(&priv->lock);
+
+	val = readl(priv->ir_cfg) & ~BL808_IR_RX_SEL;
+	val |= FIELD_PREP(BL808_IR_RX_SEL, pin - BL808_IR_RX_PIN_OFFSET);
+	writel(val, priv->ir_cfg);
+}
+
 static int bl808_set_mux(struct pinctrl_dev *pctldev, unsigned int func,
 			 unsigned int group)
 {
@@ -251,6 +276,8 @@ static int bl808_set_mux(struct pinctrl_dev *pctldev, unsigned int func,
 
 	if (bl808_functions[func].val == GPIO_FUNC_UART)
 		bl808_set_uart_sig(priv, group, bl808_functions[func].uart_sig);
+	else if (bl808_functions[func].ir_rx)
+		bl808_set_ir_rx_pin(priv, group);
 
 	/* The input must always be enabled for the digital peripherals to work */
 	bl808_pin_update(priv, group,
@@ -551,6 +578,10 @@ static int bl808_pinctrl_probe(struct platform_device *pdev)
 	priv->uart_sig = devm_platform_ioremap_resource(pdev, 1);
 	if (IS_ERR(priv->uart_sig))
 		return PTR_ERR(priv->uart_sig);
+
+	priv->ir_cfg = devm_platform_ioremap_resource(pdev, 2);
+	if (IS_ERR(priv->ir_cfg))
+		return PTR_ERR(priv->ir_cfg);
 
 	irq = platform_get_irq(pdev, 0);
 	if (irq < 0)
