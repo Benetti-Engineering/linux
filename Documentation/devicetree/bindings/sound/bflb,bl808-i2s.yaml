@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/sound/bflb,bl808-i2s.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Bouffalo Lab BL808 I2S controller
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+allOf:
+  - $ref: dai-common.yaml#
+
+properties:
+  compatible:
+    const: bflb,bl808-i2s
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: bus clock
+      - description: reference clock, the bit clock is divided from it
+
+  clock-names:
+    items:
+      - const: bus
+      - const: ref
+
+  resets:
+    maxItems: 1
+
+  dmas:
+    maxItems: 2
+
+  dma-names:
+    items:
+      - const: rx
+      - const: tx
+
+  '#sound-dai-cells':
+    const: 0
+
+  port:
+    $ref: audio-graph-port.yaml#
+    unevaluatedProperties: false
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+  - clock-names
+  - resets
+  - dmas
+  - dma-names
+  - '#sound-dai-cells'
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/bflb,bl808-clk.h>
+    #include <dt-bindings/reset/bflb,bl808-reset.h>
+
+    i2s@2000ab00 {
+        compatible = "bflb,bl808-i2s";
+        reg = <0x2000ab00 0x100>;
+        interrupts = <40>;
+        clocks = <&glb CLK_GLB_I2S>, <&glb CLK_GLB_I2S_REF>;
+        clock-names = "bus", "ref";
+        resets = <&glb RST_GLB_I2S>;
+        dmas = <&dma0 16 1>, <&dma0 17 1>;
+        dma-names = "rx", "tx";
+        #sound-dai-cells = <0>;
+    };
