@@ -37,6 +37,36 @@
 		drive-strength = <11>;
 	};
 
+	dsm_aud {
+		/omit-if-no-ref/
+		dsm_aud_ln: dsm-aud-ln {
+			rockchip,pins =
+				/* dsm_aud_ln */
+				<7 RK_PA3 4 &pcfg_pull_down>;
+		};
+
+		/omit-if-no-ref/
+		dsm_aud_lp: dsm-aud-lp {
+			rockchip,pins =
+				/* dsm_aud_lp */
+				<7 RK_PA5 4 &pcfg_pull_down>;
+		};
+
+		/omit-if-no-ref/
+		dsm_aud_rn: dsm-aud-rn {
+			rockchip,pins =
+				/* dsm_aud_rn */
+				<7 RK_PB0 4 &pcfg_pull_down>;
+		};
+
+		/omit-if-no-ref/
+		dsm_aud_rp: dsm-aud-rp {
+			rockchip,pins =
+				/* dsm_aud_rp */
+				<7 RK_PB1 4 &pcfg_pull_down>;
+		};
+	};
+
 	eth {
 		/omit-if-no-ref/
 		ethm0_miim: ethm0-miim {

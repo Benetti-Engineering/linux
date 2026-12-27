@@ -283,8 +283,22 @@
 			clock-names = "xin24m";
 			#clock-cells = <1>;
 			#reset-cells = <1>;
-			assigned-clocks = <&cru PLL_GPLL>, <&cru PLL_CPLL>;
-			assigned-clock-rates = <1188000000>, <1000000000>;
+			assigned-clocks = <&cru PLL_GPLL>, <&cru PLL_CPLL>,
+					  <&cru PLL_AUPLL>,
+					  <&cru CLK_AUDIO_FRAC0_SRC>,
+					  <&cru CLK_AUDIO_FRAC1_SRC>,
+					  <&cru CLK_CM_FRAC2_SRC>,
+					  <&cru CLK_AUDIO_FRAC0>,
+					  <&cru CLK_AUDIO_FRAC1>,
+					  <&cru CLK_CM_FRAC2>;
+			assigned-clock-rates = <1188000000>, <1000000000>,
+					       <983040000>,
+					       <983040000>,
+					       <983040000>,
+					       <983040000>,
+					       <45158400>,
+					       <49152000>,
+					       <32768000>;
 		};
 
 		grf: syscon@20100000 {
@@ -392,6 +406,60 @@
 			resets = <&cru SRST_H_RKRNG_NS>;
 		};
 
+		sai0: sai@20960000 {
+			compatible = "rockchip,rv1126b-sai", "rockchip,rk3576-sai";
+			reg = <0x0 0x20960000 0x0 0x1000>;
+			interrupts = <GIC_SPI 179 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru MCLK_SAI0>, <&cru HCLK_SAI0>;
+			clock-names = "mclk", "hclk";
+			dmas = <&dmac 17>, <&dmac 16>;
+			dma-names = "tx", "rx";
+			resets = <&cru SRST_M_SAI0>, <&cru SRST_H_SAI0>;
+			reset-names = "m", "h";
+			#sound-dai-cells = <0>;
+			status = "disabled";
+		};
+
+		sai1: sai@20970000 {
+			compatible = "rockchip,rv1126b-sai", "rockchip,rk3576-sai";
+			reg = <0x0 0x20970000 0x0 0x1000>;
+			interrupts = <GIC_SPI 180 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru MCLK_SAI1>, <&cru HCLK_SAI1>;
+			clock-names = "mclk", "hclk";
+			dmas = <&dmac 19>, <&dmac 18>;
+			dma-names = "tx", "rx";
+			resets = <&cru SRST_M_SAI1>, <&cru SRST_H_SAI1>;
+			reset-names = "m", "h";
+			#sound-dai-cells = <0>;
+			status = "disabled";
+		};
+
+		sai2: sai@20980000 {
+			compatible = "rockchip,rv1126b-sai", "rockchip,rk3576-sai";
+			reg = <0x0 0x20980000 0x0 0x1000>;
+			interrupts = <GIC_SPI 181 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru MCLK_SAI2>, <&cru HCLK_SAI2>;
+			clock-names = "mclk", "hclk";
+			dmas = <&dmac 21>, <&dmac 20>;
+			dma-names = "tx", "rx";
+			resets = <&cru SRST_M_SAI2>, <&cru SRST_H_SAI2>;
+			reset-names = "m", "h";
+			#sound-dai-cells = <0>;
+			status = "disabled";
+		};
+
+		audio_dac: audio-codec@209a0000 {
+			compatible = "rockchip,rv1126b-dsm";
+			reg = <0x0 0x209a0000 0x0 0x1000>;
+			clocks = <&cru MCLK_RKDSM>, <&cru HCLK_RKDSM>;
+			clock-names = "mclk", "hclk";
+			resets = <&cru SRST_M_RKDSM>;
+			rockchip,grf = <&grf>;
+			rockchip,ioc-grf = <&ioc_grf>;
+			#sound-dai-cells = <0>;
+			status = "disabled";
+		};
+
 		wdt: watchdog@20b60000 {
 			compatible = "rockchip,rv1126b-wdt", "snps,dw-wdt";
 			reg = <0x0 0x20b60000 0x0 0x100>;
@@ -399,6 +467,15 @@
 			clocks = <&cru TCLK_WDT_NS>, <&cru PCLK_WDT_NS>;
 			clock-names = "tclk", "pclk";
 			status = "disabled";
+		};
+
+		dmac: dma-controller@20b80000 {
+			compatible = "rockchip,rv1126b-dma";
+			reg = <0x0 0x20b80000 0x0 0x2000>;
+			interrupts = <GIC_SPI 81 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru ACLK_RKDMA>, <&cru PCLK_RKDMA>;
+			clock-names = "aclk", "pclk";
+			#dma-cells = <1>;
 		};
 
 		otp: efuse@20b90000 {
@@ -575,6 +652,8 @@
 			interrupts = <GIC_SPI 192 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&cru CLK_SPI0>, <&cru PCLK_SPI0>;
 			clock-names = "spiclk", "apb_pclk";
+			dmas = <&dmac 41>, <&dmac 40>;
+			dma-names = "tx", "rx";
 			num-cs = <2>;
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -587,6 +666,8 @@
 			interrupts = <GIC_SPI 193 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&cru CLK_SPI1>, <&cru PCLK_SPI1>;
 			clock-names = "spiclk", "apb_pclk";
+			dmas = <&dmac 43>, <&dmac 42>;
+			dma-names = "tx", "rx";
 			num-cs = <2>;
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -603,6 +684,17 @@
 			interrupt-controller;
 			#address-cells = <0>;
 			#interrupt-cells = <3>;
+		};
+
+		rtc: rtc@21280000 {
+			compatible = "rockchip,rv1126b-rtc";
+			reg = <0x0 0x21280000 0x0 0x1000>;
+			interrupts = <GIC_SPI 215 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru PCLK_RTC_TEST>;
+			assigned-clocks = <&cru PCLK_RTC_TEST>;
+			assigned-clock-rates = <50000000>;
+			rockchip,grf = <&grf>;
+			status = "disabled";
 		};
 
 		usb2phy: usb2phy@21400000 {
@@ -644,6 +736,17 @@
 			rockchip,pipe-grf = <&grf>;
 			rockchip,pipe-phy-grf = <&grf>;
 			#phy-cells = <1>;
+			status = "disabled";
+		};
+
+		sfc: spi@21460000 {
+			compatible = "rockchip,sfc";
+			reg = <0x0 0x21460000 0x0 0x4000>;
+			interrupts = <GIC_SPI 191 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru SCLK_2X_FSPI0>, <&cru HCLK_FSPI0>;
+			clock-names = "clk_sfc", "hclk_sfc";
+			#address-cells = <1>;
+			#size-cells = <0>;
 			status = "disabled";
 		};
 
@@ -748,6 +851,30 @@
 				snps,tx-queues-to-use = <1>;
 				queue0 {};
 			};
+		};
+
+		saradc1: adc@21cb0000 {
+			compatible = "rockchip,rv1126b-saradc";
+			reg = <0x0 0x21cb0000 0x0 0x10000>;
+			interrupts = <GIC_SPI 212 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru CLK_SARADC1>, <&cru PCLK_SARADC1>;
+			clock-names = "saradc", "apb_pclk";
+			resets = <&cru SRST_P_SARADC1>;
+			reset-names = "saradc-apb";
+			#io-channel-cells = <1>;
+			status = "disabled";
+		};
+
+		saradc2: adc@21cc0000 {
+			compatible = "rockchip,rv1126b-saradc";
+			reg = <0x0 0x21cc0000 0x0 0x10000>;
+			interrupts = <GIC_SPI 213 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru CLK_SARADC2>, <&cru PCLK_SARADC2>;
+			clock-names = "saradc", "apb_pclk";
+			resets = <&cru SRST_P_SARADC2>;
+			reset-names = "saradc-apb";
+			#io-channel-cells = <1>;
+			status = "disabled";
 		};
 
 		sdmmc0: mmc@21d60000 {
