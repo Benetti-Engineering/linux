@@ -4,6 +4,7 @@
 
 #include <dt-bindings/input/input.h>
 #include <dt-bindings/leds/common.h>
+#include <dt-bindings/usb/pd.h>
 #include "rv1126b.dtsi"
 
 / {
@@ -98,6 +99,34 @@
 		regulator-max-microvolt = <5000000>;
 		vin-supply = <&vcc5v0_sys>;
 	};
+
+	vcc5v0_typec: regulator-vcc5v0-typec {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc5v0_typec";
+		enable-active-high;
+		gpios = <&gpio0 RK_PC6 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&typec_pwren>;
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		vin-supply = <&vcc5v0_sys>;
+	};
+
+	/* The transistor on the select line inverts the GPIO */
+	typec-switch {
+		compatible = "nxp,cbdtu02043", "gpio-sbu-mux";
+		orientation-switch;
+		pinctrl-names = "default";
+		pinctrl-0 = <&typec_sel>;
+		select-gpios = <&gpio6 RK_PB4 GPIO_ACTIVE_LOW>;
+		vcc-supply = <&vcc_3v3>;
+
+		port {
+			typec_switch_ss: endpoint {
+				remote-endpoint = <&typec_con_ss>;
+			};
+		};
+	};
 };
 
 &gmac {
@@ -108,6 +137,54 @@
 	pinctrl-names = "default";
 	pinctrl-0 = <&ethm0_miim>, <&ethm0_rgmii>, <&ethm0_clk25m_out>;
 	status = "okay";
+};
+
+&i2c3 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c3m1_xfer>;
+	status = "okay";
+
+	usb-typec@4e {
+		compatible = "hynetek,husb311", "richtek,rt1711h";
+		reg = <0x4e>;
+		interrupt-parent = <&gpio0>;
+		interrupts = <RK_PA6 IRQ_TYPE_LEVEL_LOW>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&typec_int>;
+		vbus-supply = <&vcc5v0_typec>;
+
+		connector {
+			compatible = "usb-c-connector";
+			data-role = "dual";
+			label = "USB-C OTG";
+			op-sink-microwatt = <2500000>;
+			power-role = "dual";
+			sink-pdos = <PDO_FIXED(5000, 500, PDO_FIXED_USB_COMM)>;
+			source-pdos = <PDO_FIXED(5000, 900, PDO_FIXED_USB_COMM)>;
+			try-power-role = "sink";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				port@0 {
+					reg = <0>;
+
+					typec_con_hs: endpoint {
+						remote-endpoint = <&usb_drd_hs>;
+					};
+				};
+
+				port@1 {
+					reg = <1>;
+
+					typec_con_ss: endpoint {
+						remote-endpoint = <&typec_switch_ss>;
+					};
+				};
+			};
+		};
+	};
 };
 
 &mdio {
@@ -156,6 +233,18 @@
 		usb_hub_rstn: usb-hub-rstn {
 			rockchip,pins = <0 RK_PC5 RK_FUNC_GPIO &pcfg_pull_none>;
 		};
+
+		typec_int: typec-int {
+			rockchip,pins = <0 RK_PA6 RK_FUNC_GPIO &pcfg_pull_up>;
+		};
+
+		typec_pwren: typec-pwren {
+			rockchip,pins = <0 RK_PC6 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		typec_sel: typec-sel {
+			rockchip,pins = <6 RK_PB4 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
 	};
 };
 
@@ -198,10 +287,16 @@
 	status = "okay";
 };
 
-/* On the Type-C connector */
 &usb_drd {
-	dr_mode = "peripheral";
+	role-switch-default-mode = "peripheral";
+	usb-role-switch;
 	status = "okay";
+
+	port {
+		usb_drd_hs: endpoint {
+			remote-endpoint = <&typec_con_hs>;
+		};
+	};
 };
 
 &usb_host_ehci {
@@ -220,6 +315,10 @@
 };
 
 &usb_host_ohci {
+	status = "okay";
+};
+
+&usb3phy {
 	status = "okay";
 };
 

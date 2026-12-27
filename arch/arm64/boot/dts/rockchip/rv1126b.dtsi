@@ -4,6 +4,7 @@
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/phy/phy.h>
 #include <dt-bindings/pinctrl/rockchip.h>
 #include <dt-bindings/power/rockchip,rv1126b-power-controller.h>
 #include <dt-bindings/reset/rockchip,rv1126b-cru.h>
@@ -688,17 +689,18 @@
 			clock-names = "ref_clk", "suspend_clk", "bus_clk";
 			resets = <&cru SRST_A_USB3OTG>;
 			dr_mode = "otg";
-			phys = <&usb2phy_otg>;
-			phy-names = "usb2-phy";
+			phys = <&usb2phy_otg>, <&usb3phy PHY_TYPE_USB3>;
+			phy-names = "usb2-phy", "usb3-phy";
 			phy_type = "utmi_wide";
-			maximum-speed = "high-speed";
 			snps,dis_enblslpm_quirk;
+			snps,dis_rxdet_inp3_quirk;
 			snps,dis-del-phy-power-chg-quirk;
 			snps,dis-tx-ipgap-linecheck-quirk;
 			snps,dis-u1-entry-quirk;
 			snps,dis-u2-entry-quirk;
 			snps,dis-u2-freeclk-exists-quirk;
 			snps,parkmode-disable-hs-quirk;
+			snps,parkmode-disable-ss-quirk;
 			status = "disabled";
 		};
 
