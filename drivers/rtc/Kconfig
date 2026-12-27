@@ -2037,6 +2037,18 @@ config RTC_DRV_RPI
 	  This driver can also be built as a module. If so, the module
 	  will be called rtc-raspberrypi.
 
+config RTC_DRV_RV1126B
+	tristate "Rockchip RV1126B RTC"
+	depends on ARCH_ROCKCHIP || COMPILE_TEST
+	depends on HAS_IOMEM && OF
+	select MFD_SYSCON
+	help
+	  If you say yes here you get support for the RTC inside of the
+	  Rockchip RV1126B, which keeps the time on a backup battery.
+
+	  This driver can also be built as a module. If so, the module
+	  will be called rtc-rv1126b.
+
 config RTC_DRV_STM32
 	tristate "STM32 RTC"
 	select REGMAP_MMIO
