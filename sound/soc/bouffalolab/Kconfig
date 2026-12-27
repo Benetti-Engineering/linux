@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-2.0-only
+menu "Bouffalo Lab"
+	depends on ARCH_BOUFFALOLAB || COMPILE_TEST
+
+config SND_SOC_BL808_I2S
+	tristate "Bouffalo Lab BL808 I2S driver"
+	depends on COMMON_CLK && HAS_IOMEM
+	select REGMAP_MMIO
+	select SND_SOC_GENERIC_DMAENGINE_PCM
+	help
+	  Say Y or M to support the I2S controller of Bouffalo Lab BL808, that
+	  plays and records two channels through an external codec.
+
+	  To compile this driver as a module, choose M here: the module will be
+	  called snd-soc-bl808-i2s.
+
+endmenu
