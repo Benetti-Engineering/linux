@@ -379,7 +379,8 @@ static int bl808_adc_probe(struct platform_device *pdev)
 	if (IS_ERR(clk))
 		return dev_err_probe(dev, PTR_ERR(clk), "failed to get ADC clock\n");
 
-	rst = devm_reset_control_get_exclusive_deasserted(dev, NULL);
+	/* The DAC has the same one */
+	rst = devm_reset_control_get_shared_deasserted(dev, NULL);
 	if (IS_ERR(rst))
 		return dev_err_probe(dev, PTR_ERR(rst), "failed to get reset\n");
 
