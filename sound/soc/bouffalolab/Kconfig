@@ -14,4 +14,16 @@ config SND_SOC_BL808_I2S
 	  To compile this driver as a module, choose M here: the module will be
 	  called snd-soc-bl808-i2s.
 
+config SND_SOC_BL808_PDM
+	tristate "Bouffalo Lab BL808 PDM driver"
+	depends on COMMON_CLK && HAS_IOMEM
+	select REGMAP_MMIO
+	select SND_SOC_GENERIC_DMAENGINE_PCM
+	help
+	  Say Y or M to support the PDM controller of Bouffalo Lab BL808, that
+	  records from up to three digital microphones.
+
+	  To compile this driver as a module, choose M here: the module will be
+	  called snd-soc-bl808-pdm.
+
 endmenu
