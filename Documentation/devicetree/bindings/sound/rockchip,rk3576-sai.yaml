@@ -18,7 +18,11 @@ allOf:
 
 properties:
   compatible:
-    const: rockchip,rk3576-sai
+    oneOf:
+      - const: rockchip,rk3576-sai
+      - items:
+          - const: rockchip,rv1126b-sai
+          - const: rockchip,rk3576-sai
 
   reg:
     maxItems: 1
