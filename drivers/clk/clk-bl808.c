@@ -48,6 +48,11 @@
 #define  GLB_SPI_CLK_SEL_XCLK		BIT(9)
 #define  GLB_SPI_CLK_EN			8
 #define  GLB_SPI_CLK_DIV		0
+#define GLB_PDM_CFG0			0x1e0
+#define  GLB_PDM_IO_SEL_PDM		BIT(0)
+#define GLB_AUDIO_CFG0			0x340
+#define  GLB_AUDIO_PDM_CLK_EN		7
+#define  GLB_AUDIO_PDM_CLK_DIV		0
 #define GLB_ETH_CFG0			0x390
 #define  GLB_ETH_INV_RX_CLK		BIT(10)
 #define  GLB_ETH_INV_TX_CLK		BIT(7)
@@ -81,6 +86,7 @@
 #define  GLB_CGEN_I2C1			25
 #define  GLB_CGEN_UART2			26
 #define  GLB_CGEN_I2S			27
+#define  GLB_CGEN_PDM			28
 #define GLB_CGEN_CFG2			0x588
 #define  GLB_CGEN_USB			19
 #define  GLB_CGEN_SDH			22
@@ -294,6 +300,43 @@ static int bl808_glb_i2s_init(struct device *dev, struct bl808_clk *priv)
 						    &priv->lock);
 
 	return PTR_ERR_OR_ZERO(hws[CLK_GLB_I2S_REF]);
+}
+
+/* The PDM controller has the same clocks as the I2S one */
+static int bl808_glb_pdm_init(struct device *dev, struct bl808_clk *priv)
+{
+	const struct clk_parent_data pll = { .index = 1 };
+	struct clk_hw **hws = priv->hws.hws;
+	struct clk_hw *div;
+
+	hws[CLK_GLB_PDM] =
+		devm_clk_hw_register_gate(dev, "pdm", NULL, 0,
+					  priv->base + GLB_CGEN_CFG1,
+					  GLB_CGEN_PDM, 0, &priv->lock);
+	if (IS_ERR(hws[CLK_GLB_PDM]))
+		return PTR_ERR(hws[CLK_GLB_PDM]);
+
+	/* The audio codec can use the pins of the PDM controller */
+	writel(GLB_PDM_IO_SEL_PDM, priv->base + GLB_PDM_CFG0);
+
+	div = devm_clk_hw_register_divider_parent_data(dev, "pdm_ref_div", &pll,
+						       CLK_SET_RATE_GATE |
+						       CLK_SET_RATE_PARENT,
+						       priv->base + GLB_AUDIO_CFG0,
+						       GLB_AUDIO_PDM_CLK_DIV, 6,
+						       CLK_DIVIDER_ROUND_CLOSEST,
+						       &priv->lock);
+	if (IS_ERR(div))
+		return PTR_ERR(div);
+
+	hws[CLK_GLB_PDM_REF] =
+		devm_clk_hw_register_gate_parent_hw(dev, "pdm_ref", div,
+						    CLK_SET_RATE_PARENT,
+						    priv->base + GLB_AUDIO_CFG0,
+						    GLB_AUDIO_PDM_CLK_EN, 0,
+						    &priv->lock);
+
+	return PTR_ERR_OR_ZERO(hws[CLK_GLB_PDM_REF]);
 }
 
 /*
@@ -516,6 +559,10 @@ static int bl808_glb_init(struct device *dev, struct bl808_clk *priv)
 	if (ret)
 		return ret;
 
+	ret = bl808_glb_pdm_init(dev, priv);
+	if (ret)
+		return ret;
+
 	return bl808_glb_uart_init(dev, priv);
 }
 
@@ -534,11 +581,12 @@ static const struct bl808_reset_map bl808_glb_resets[] = {
 	[RST_GLB_PWM]	= { GLB_SWRST_CFG1, 20 },
 	[RST_GLB_GPIP]	= { GLB_SWRST_CFG1, 2 },
 	[RST_GLB_I2S]	= { GLB_SWRST_CFG1, 27 },
+	[RST_GLB_PDM]	= { GLB_SWRST_CFG1, 28 },
 };
 
 static const struct bl808_clk_desc bl808_glb_desc = {
 	.init		= bl808_glb_init,
-	.num_clks	= CLK_GLB_I2S_REF + 1,
+	.num_clks	= CLK_GLB_PDM_REF + 1,
 	.resets		= bl808_glb_resets,
 	.num_resets	= ARRAY_SIZE(bl808_glb_resets),
 };
