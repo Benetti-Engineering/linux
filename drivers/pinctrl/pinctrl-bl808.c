@@ -120,6 +120,7 @@ static const struct bl808_function bl808_functions[] = {
 	{ "sdh",	0 },
 	{ "spi0",	1 },
 	{ "flash",	2 },
+	{ "i2s",	3 },
 	{ "i2c0",	5 },
 	{ "i2c1",	6 },
 	{ "uart0-rts",	GPIO_FUNC_UART, 0 },
