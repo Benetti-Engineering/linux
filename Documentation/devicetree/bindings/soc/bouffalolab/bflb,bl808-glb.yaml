@@ -29,8 +29,10 @@ properties:
   ranges: true
 
   clocks:
+    minItems: 1
     items:
       - description: crystal oscillator
+      - description: audio PLL, needed by I2S
 
   '#address-cells':
     const: 1
@@ -71,7 +73,7 @@ examples:
         compatible = "bflb,bl808-glb", "simple-mfd";
         reg = <0x20000000 0x1000>;
         ranges = <0x0 0x20000000 0x1000>;
-        clocks = <&xtal>;
+        clocks = <&xtal>, <&audio_pll>;
         #address-cells = <1>;
         #size-cells = <1>;
         #clock-cells = <1>;
