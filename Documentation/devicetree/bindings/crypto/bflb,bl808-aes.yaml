@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/crypto/bflb,bl808-aes.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Bouffalo Lab BL808 AES accelerator
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The accelerator is part of the security engine. It reads and writes the
+  memory by itself, and supports keys of 128, 192 and 256 bits.
+
+properties:
+  compatible:
+    const: bflb,bl808-aes
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - clocks
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/bflb,bl808-clk.h>
+
+    crypto@20004100 {
+        compatible = "bflb,bl808-aes";
+        reg = <0x20004100 0x100>;
+        clocks = <&glb CLK_GLB_SEC_ENG>;
+    };
