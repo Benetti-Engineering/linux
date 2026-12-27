@@ -14,6 +14,7 @@
 	aliases {
 		ethernet0 = &gmac;
 		mmc0 = &sdmmc0;
+		rtc0 = &rtc;
 	};
 
 	chosen {
@@ -43,6 +44,25 @@
 			function = LED_FUNCTION_HEARTBEAT;
 			gpios = <&gpio0 RK_PC7 GPIO_ACTIVE_HIGH>;
 			linux,default-trigger = "heartbeat";
+		};
+	};
+
+	sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "Luckfox Aura";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,bitclock-master = <&sound_cpu>;
+		simple-audio-card,frame-master = <&sound_cpu>;
+		simple-audio-card,widgets = "Headphone", "Headphones";
+		simple-audio-card,routing = "Headphones", "OUTL",
+					    "Headphones", "OUTR";
+
+		sound_cpu: simple-audio-card,cpu {
+			sound-dai = <&sai2>;
+		};
+
+		simple-audio-card,codec {
+			sound-dai = <&audio_dac>;
 		};
 	};
 
@@ -127,6 +147,12 @@
 			};
 		};
 	};
+};
+
+&audio_dac {
+	pinctrl-names = "default";
+	pinctrl-0 = <&dsm_aud_ln>, <&dsm_aud_lp>, <&dsm_aud_rn>, <&dsm_aud_rp>;
+	status = "okay";
 };
 
 &gmac {
@@ -246,6 +272,16 @@
 			rockchip,pins = <6 RK_PB4 RK_FUNC_GPIO &pcfg_pull_none>;
 		};
 	};
+};
+
+/* Keeps the time with a battery on the 2-pin connector */
+&rtc {
+	status = "okay";
+};
+
+/* Wired to the audio DAC inside of the SoC, no pins needed */
+&sai2 {
+	status = "okay";
 };
 
 &saradc0 {
