@@ -33,6 +33,7 @@ properties:
       - rockchip,rk3399-vop-lit
       - rockchip,rk3506-vop
       - rockchip,rv1126-vop
+      - rockchip,rv1126b-vop
 
   reg:
     minItems: 1
