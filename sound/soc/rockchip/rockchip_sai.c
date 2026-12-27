@@ -627,6 +627,16 @@ static int rockchip_sai_hw_params(struct snd_pcm_substream *substream,
 
 	val |= SAI_XCR_CSR(lanes);
 
+	/* This may sleep, so it has to come before the lock */
+	if (sai->is_master_mode) {
+		ret = clk_set_rate(sai->mclk, sai->mclk_rate);
+		if (ret) {
+			dev_err(sai->dev, "Failed to set mclk to %u: %pe\n",
+				sai->mclk_rate, ERR_PTR(ret));
+			goto err_pm_put;
+		}
+	}
+
 	spin_lock_irqsave(&sai->xfer_lock, flags);
 
 	regmap_update_bits(sai->regmap, reg, SAI_XCR_VDW_MASK | SAI_XCR_CSR_MASK, val);
@@ -666,13 +676,6 @@ static int rockchip_sai_hw_params(struct snd_pcm_substream *substream,
 
 	if (sai->is_master_mode) {
 		bclk_rate = sai->fw_ratio * slot_width * ch_per_lane * params_rate(params);
-		ret = clk_set_rate(sai->mclk, sai->mclk_rate);
-		if (ret) {
-			dev_err(sai->dev, "Failed to set mclk to %u: %pe\n",
-				sai->mclk_rate, ERR_PTR(ret));
-			goto err_xfer_unlock;
-		}
-
 		mclk_rate = clk_get_rate(sai->mclk);
 		if (mclk_rate < bclk_rate) {
 			dev_err(sai->dev, "Mismatch mclk: %u, at least %u\n",
