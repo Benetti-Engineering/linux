@@ -146,10 +146,14 @@
 
 #define RK3576_PHYREG30				0x74
 
+/* RV1126B COMBO PHY registers */
+#define RV1126B_PHYREG21			0x50
+#define RV1126B_PHYREG21_RX_SQUELCH_VAL		0x0E
+
 struct rockchip_combphy_priv;
 
 struct combphy_reg {
-	u16 offset;
+	u32 offset;
 	u16 bitend;
 	u16 bitstart;
 	u16 disable;
@@ -164,6 +168,8 @@ struct rockchip_combphy_grfcfg {
 	struct combphy_reg pipe_rxterm_set;
 	struct combphy_reg pipe_txelec_set;
 	struct combphy_reg pipe_txcomp_set;
+	struct combphy_reg pipe_txmargin_set;
+	struct combphy_reg pipe_txdeemph_set;
 	struct combphy_reg pipe_clk_24m;
 	struct combphy_reg pipe_clk_25m;
 	struct combphy_reg pipe_clk_100m;
@@ -189,6 +195,7 @@ struct rockchip_combphy_grfcfg {
 	struct combphy_reg pipe_xpcs_phy_ready;
 	struct combphy_reg pipe_pcie1l0_sel;
 	struct combphy_reg pipe_pcie1l1_sel;
+	struct combphy_reg u3otg0_clamp_dis;
 	struct combphy_reg u3otg0_port_en;
 	struct combphy_reg u3otg1_port_en;
 };
@@ -1413,6 +1420,109 @@ static const struct rockchip_combphy_cfg rk3588_combphy_cfgs = {
 	.force_rxterm_det_rdy  = true,
 };
 
+static int rv1126b_combphy_cfg(struct rockchip_combphy_priv *priv)
+{
+	const struct rockchip_combphy_grfcfg *cfg = priv->cfg->grfcfg;
+	unsigned long rate;
+	u32 val;
+
+	if (priv->type != PHY_TYPE_USB3) {
+		dev_err(priv->dev, "incompatible PHY type\n");
+		return -EINVAL;
+	}
+
+	/* Release the clamp between the PHY and the USB3 controller */
+	rockchip_combphy_param_write(priv->pipe_grf, &cfg->u3otg0_clamp_dis, true);
+	rockchip_combphy_param_write(priv->pipe_grf, &cfg->u3otg0_port_en, true);
+
+	/* Enable adaptive CTLE for USB3.0 Rx */
+	rockchip_combphy_updatel(priv, RK3568_PHYREG15_CTLE_EN,
+				 RK3568_PHYREG15_CTLE_EN, RK3568_PHYREG15);
+
+	/* Set PLL KVCO fine tuning signals */
+	val = FIELD_PREP(RK3568_PHYREG33_PLL_KVCO_MASK, RK3568_PHYREG33_PLL_KVCO_VALUE);
+	rockchip_combphy_updatel(priv, RK3568_PHYREG33_PLL_KVCO_MASK, val, RK3568_PHYREG33);
+
+	/* Set PLL LPF R1 to su_trim[10:7]=1001 */
+	writel(RK3568_PHYREG12_PLL_LPF_ADJ_VALUE, priv->mmio + RK3568_PHYREG12);
+
+	/* Set PLL input clock divider 1/2 */
+	val = FIELD_PREP(RK3568_PHYREG6_PLL_DIV_MASK, RK3568_PHYREG6_PLL_DIV_2);
+	rockchip_combphy_updatel(priv, RK3568_PHYREG6_PLL_DIV_MASK, val, RK3568_PHYREG6);
+
+	/* Set PLL loop divider */
+	writel(RK3568_PHYREG18_PLL_LOOP, priv->mmio + RK3568_PHYREG18);
+
+	/* Set PLL KVCO to min and set PLL charge pump current to max */
+	writel(RK3568_PHYREG11_SU_TRIM_0_7, priv->mmio + RK3568_PHYREG11);
+
+	/* Hardware errata: Tx may fail to detect the Rx termination of the peer */
+	rockchip_combphy_updatel(priv, RK3568_PHYREG26_FORCE_RTERM_DET_RDY,
+				 RK3568_PHYREG26_FORCE_RTERM_DET_RDY, RK3568_PHYREG26);
+
+	/* Set Rx squelch input filter bandwidth */
+	writel(RV1126B_PHYREG21_RX_SQUELCH_VAL, priv->mmio + RV1126B_PHYREG21);
+
+	/* Set full Tx swing and margin, and -6 dB de-emphasis */
+	rockchip_combphy_param_write(priv->phy_grf, &cfg->pipe_txmargin_set, true);
+	rockchip_combphy_param_write(priv->phy_grf, &cfg->pipe_txdeemph_set, true);
+
+	rockchip_combphy_param_write(priv->phy_grf, &cfg->pipe_sel_usb, true);
+	rockchip_combphy_param_write(priv->phy_grf, &cfg->pipe_txcomp_sel, false);
+	rockchip_combphy_param_write(priv->phy_grf, &cfg->pipe_txelec_sel, false);
+	rockchip_combphy_param_write(priv->phy_grf, &cfg->usb_mode_set, true);
+
+	rate = clk_get_rate(priv->refclk);
+
+	switch (rate) {
+	case REF_CLOCK_24MHz:
+		/* Set ssc_cnt[9:0]=0101111101 & 31.5KHz */
+		val = FIELD_PREP(RK3568_PHYREG15_SSC_CNT_MASK, RK3568_PHYREG15_SSC_CNT_VALUE);
+		rockchip_combphy_updatel(priv, RK3568_PHYREG15_SSC_CNT_MASK, val,
+					 RK3568_PHYREG15);
+
+		writel(RK3568_PHYREG16_SSC_CNT_VALUE, priv->mmio + RK3568_PHYREG16);
+		break;
+	case REF_CLOCK_25MHz:
+		rockchip_combphy_param_write(priv->phy_grf, &cfg->pipe_clk_25m, true);
+		break;
+	case REF_CLOCK_100MHz:
+		rockchip_combphy_param_write(priv->phy_grf, &cfg->pipe_clk_100m, true);
+		break;
+	default:
+		dev_err(priv->dev, "Unsupported rate: %lu\n", rate);
+		return -EINVAL;
+	}
+
+	rk_combphy_common_cfg_ssc(priv, rate);
+
+	return 0;
+}
+
+static const struct rockchip_combphy_grfcfg rv1126b_combphy_grfcfgs = {
+	/* The PHY control registers are part of the main GRF */
+	.usb_mode_set		= { 0x18000, 5, 0, 0x00, 0x04 },
+	.pipe_txdeemph_set	= { 0x18004, 10, 5, 0x00, 0x08 },
+	.pipe_clk_25m		= { 0x18004, 14, 13, 0x00, 0x01 },
+	.pipe_clk_100m		= { 0x18004, 14, 13, 0x00, 0x02 },
+	.pipe_txelec_sel	= { 0x18008, 12, 12, 0x00, 0x01 },
+	.pipe_txcomp_sel	= { 0x18008, 15, 15, 0x00, 0x01 },
+	.pipe_txmargin_set	= { 0x1800c, 2, 0, 0x00, 0x07 },
+	.pipe_sel_usb		= { 0x1800c, 14, 13, 0x00, 0x01 },
+	.pipe_phy_status	= { 0x18034, 6, 6, 0x01, 0x00 },
+	.u3otg0_port_en		= { 0x1003c, 15, 0, 0x0189, 0x1100 },
+	.u3otg0_clamp_dis	= { 0x30000, 14, 14, 0x00, 0x01 },
+};
+
+static const struct rockchip_combphy_cfg rv1126b_combphy_cfgs = {
+	.num_phys = 1,
+	.phy_ids = {
+		0x21410000,
+	},
+	.grfcfg		= &rv1126b_combphy_grfcfgs,
+	.combphy_cfg	= rv1126b_combphy_cfg,
+};
+
 static const struct of_device_id rockchip_combphy_of_match[] = {
 	{
 		.compatible = "rockchip,rk3528-naneng-combphy",
@@ -1433,6 +1543,10 @@ static const struct of_device_id rockchip_combphy_of_match[] = {
 	{
 		.compatible = "rockchip,rk3588-naneng-combphy",
 		.data = &rk3588_combphy_cfgs,
+	},
+	{
+		.compatible = "rockchip,rv1126b-naneng-combphy",
+		.data = &rv1126b_combphy_cfgs,
 	},
 	{ },
 };
