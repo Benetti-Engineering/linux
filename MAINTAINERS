@@ -24427,6 +24427,14 @@ F:	Documentation/devicetree/bindings/sound/rockchip,rk3308-codec.yaml
 F:	sound/soc/codecs/rk3308_codec.c
 F:	sound/soc/codecs/rk3308_codec.h
 
+ROCKCHIP RV1126B AUDIO ADC DRIVER
+M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
+L:	linux-rockchip@lists.infradead.org
+L:	linux-sound@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/sound/rockchip,rv1126b-audio-adc.yaml
+F:	sound/soc/codecs/rv1126b_adc.c
+
 ROCKCHIP RV1126B AUDIO DAC DRIVER
 M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
 L:	linux-rockchip@lists.infradead.org
