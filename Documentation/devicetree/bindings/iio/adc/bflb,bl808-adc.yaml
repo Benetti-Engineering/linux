@@ -73,7 +73,7 @@ examples:
 
     adc@20002000 {
         compatible = "bflb,bl808-adc";
-        reg = <0x20002000 0x100>, <0x2000f90c 0x30>;
+        reg = <0x20002000 0x40>, <0x2000f90c 0x30>;
         reg-names = "gpip", "aon";
         interrupts = <25>;
         clocks = <&glb CLK_GLB_GPIP>, <&glb CLK_GLB_ADC>;
