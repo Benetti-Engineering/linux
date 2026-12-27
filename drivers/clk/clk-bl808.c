@@ -4,7 +4,7 @@
  *
  * There is one for each power domain: GLB for the MCU domain and MM_GLB for the
  * multimedia one, where the 64-bit D0 core lives. The PLLs are set up by the
- * bootloader and never change.
+ * bootloader and never change, except for the audio one that has its own driver.
  *
  * Copyright (C) 2026 Giulio Benetti <giulio.benetti@benettiengineering.com>
  */
@@ -39,6 +39,11 @@
 #define  GLB_I2C_CLK_SEL_XCLK		BIT(25)
 #define  GLB_I2C_CLK_EN			24
 #define  GLB_I2C_CLK_DIV		16
+#define GLB_I2S_CFG0			0x190
+#define  GLB_I2S_DO_REF_CLK		BIT(8)
+#define  GLB_I2S_REF_CLK_EN		7
+#define  GLB_I2S_DI_REF_CLK		BIT(6)
+#define  GLB_I2S_REF_CLK_DIV		0
 #define GLB_SPI_CFG0			0x1b0
 #define  GLB_SPI_CLK_SEL_XCLK		BIT(9)
 #define  GLB_SPI_CLK_EN			8
@@ -75,6 +80,7 @@
 #define  GLB_CGEN_TIMER			21
 #define  GLB_CGEN_I2C1			25
 #define  GLB_CGEN_UART2			26
+#define  GLB_CGEN_I2S			27
 #define GLB_CGEN_CFG2			0x588
 #define  GLB_CGEN_USB			19
 #define  GLB_CGEN_SDH			22
@@ -250,6 +256,46 @@ static int bl808_glb_dma_init(struct device *dev, struct bl808_clk *priv)
 	return PTR_ERR_OR_ZERO(hws[CLK_GLB_DMA2]);
 }
 
+/* The controller runs from the bus clock, the audio from the audio PLL */
+static int bl808_glb_i2s_init(struct device *dev, struct bl808_clk *priv)
+{
+	const struct clk_parent_data pll = { .index = 1 };
+	struct clk_hw **hws = priv->hws.hws;
+	struct clk_hw *div;
+	u32 val;
+
+	hws[CLK_GLB_I2S] =
+		devm_clk_hw_register_gate(dev, "i2s", NULL, 0,
+					  priv->base + GLB_CGEN_CFG1,
+					  GLB_CGEN_I2S, 0, &priv->lock);
+	if (IS_ERR(hws[CLK_GLB_I2S]))
+		return PTR_ERR(hws[CLK_GLB_I2S]);
+
+	/* The data pins can output this clock instead of the data */
+	val = readl(priv->base + GLB_I2S_CFG0);
+	val &= ~(GLB_I2S_DO_REF_CLK | GLB_I2S_DI_REF_CLK);
+	writel(val, priv->base + GLB_I2S_CFG0);
+
+	div = devm_clk_hw_register_divider_parent_data(dev, "i2s_ref_div", &pll,
+						       CLK_SET_RATE_GATE |
+						       CLK_SET_RATE_PARENT,
+						       priv->base + GLB_I2S_CFG0,
+						       GLB_I2S_REF_CLK_DIV, 6,
+						       CLK_DIVIDER_ROUND_CLOSEST,
+						       &priv->lock);
+	if (IS_ERR(div))
+		return PTR_ERR(div);
+
+	hws[CLK_GLB_I2S_REF] =
+		devm_clk_hw_register_gate_parent_hw(dev, "i2s_ref", div,
+						    CLK_SET_RATE_PARENT,
+						    priv->base + GLB_I2S_CFG0,
+						    GLB_I2S_REF_CLK_EN, 0,
+						    &priv->lock);
+
+	return PTR_ERR_OR_ZERO(hws[CLK_GLB_I2S_REF]);
+}
+
 /*
  * These run from the bus clock, that is not described: the rate is unknown. ADC
  * has the clock of its converter too.
@@ -290,7 +336,7 @@ static int bl808_glb_bus_init(struct device *dev, struct bl808_clk *priv)
 		priv->hws.hws[gates[i].id] = hw;
 	}
 
-	/* The other parent is the audio PLL, that nothing starts */
+	/* The other parent is the audio PLL, whose rate depends on the audio */
 	val = readl(priv->base + GLB_ADC_CFG0);
 	writel(val & ~BIT(GLB_ADC_CLK_EN), priv->base + GLB_ADC_CFG0);
 	val = (val & ~BIT(GLB_ADC_CLK_EN)) | GLB_ADC_CLK_SEL_XCLK;
@@ -466,6 +512,10 @@ static int bl808_glb_init(struct device *dev, struct bl808_clk *priv)
 	if (ret)
 		return ret;
 
+	ret = bl808_glb_i2s_init(dev, priv);
+	if (ret)
+		return ret;
+
 	return bl808_glb_uart_init(dev, priv);
 }
 
@@ -483,11 +533,12 @@ static const struct bl808_reset_map bl808_glb_resets[] = {
 	[RST_GLB_SEC_ENG] = { GLB_SWRST_CFG1, 4 },
 	[RST_GLB_PWM]	= { GLB_SWRST_CFG1, 20 },
 	[RST_GLB_GPIP]	= { GLB_SWRST_CFG1, 2 },
+	[RST_GLB_I2S]	= { GLB_SWRST_CFG1, 27 },
 };
 
 static const struct bl808_clk_desc bl808_glb_desc = {
 	.init		= bl808_glb_init,
-	.num_clks	= CLK_GLB_DMA2 + 1,
+	.num_clks	= CLK_GLB_I2S_REF + 1,
 	.resets		= bl808_glb_resets,
 	.num_resets	= ARRAY_SIZE(bl808_glb_resets),
 };
