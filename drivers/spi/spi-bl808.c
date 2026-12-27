@@ -8,6 +8,7 @@
 #include <linux/bitfield.h>
 #include <linux/bits.h>
 #include <linux/clk.h>
+#include <linux/dmaengine.h>
 #include <linux/err.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
@@ -18,6 +19,8 @@
 #include <linux/platform_device.h>
 #include <linux/reset.h>
 #include <linux/spi/spi.h>
+
+#include "internals.h"
 
 #define SPI_CONFIG			0x00
 #define  SPI_CONFIG_LSB_FIRST		BIT(6)
@@ -37,8 +40,11 @@
 #define SPI_PRD_1			0x14
 #define  SPI_PRD_1_INTERVAL		GENMASK(7, 0)
 #define SPI_FIFO_CONFIG_0		0x80
+#define  SPI_FIFO_RX_OVERFLOW		BIT(6)
 #define  SPI_FIFO_RX_CLR		BIT(3)
 #define  SPI_FIFO_TX_CLR		BIT(2)
+#define  SPI_FIFO_RX_DMA_EN		BIT(1)
+#define  SPI_FIFO_TX_DMA_EN		BIT(0)
 #define SPI_FIFO_CONFIG_1		0x84
 #define  SPI_FIFO_RX_THRESHOLD		GENMASK(28, 24)
 #define SPI_FIFO_WDATA			0x88
@@ -56,6 +62,8 @@ struct bl808_spi {
 	unsigned int len;
 	/* Bytes in the FIFOs or on the wire */
 	unsigned int pending;
+	/* The transfer that uses DMA */
+	struct spi_transfer *dma_xfer;
 };
 
 static void bl808_spi_mask_ints(struct bl808_spi *bs)
@@ -146,16 +154,87 @@ static int bl808_spi_prepare_message(struct spi_controller *ctlr,
 	return 0;
 }
 
+static bool bl808_spi_can_dma(struct spi_controller *ctlr,
+			      struct spi_device *spi, struct spi_transfer *xfer)
+{
+	return xfer->len > BL808_SPI_FIFO_SIZE;
+}
+
+/* The last byte is received after the last one is sent, so only wait for RX */
+static void bl808_spi_dma_done(void *data)
+{
+	struct spi_controller *ctlr = data;
+	struct bl808_spi *bs = spi_controller_get_devdata(ctlr);
+
+	if (readl(bs->base + SPI_FIFO_CONFIG_0) & SPI_FIFO_RX_OVERFLOW)
+		bs->dma_xfer->error |= SPI_TRANS_FAIL_IO;
+
+	writel(0, bs->base + SPI_FIFO_CONFIG_0);
+	spi_finalize_current_transfer(ctlr);
+}
+
+static int bl808_spi_start_dma(struct spi_controller *ctlr,
+			       struct spi_transfer *xfer)
+{
+	struct bl808_spi *bs = spi_controller_get_devdata(ctlr);
+	struct dma_async_tx_descriptor *rx, *tx;
+
+	rx = dmaengine_prep_slave_sg(ctlr->dma_rx, xfer->rx_sg.sgl,
+				     xfer->rx_sg.nents, DMA_DEV_TO_MEM,
+				     DMA_PREP_INTERRUPT);
+	if (!rx)
+		goto err_no_start;
+
+	rx->callback = bl808_spi_dma_done;
+	rx->callback_param = ctlr;
+	if (dma_submit_error(dmaengine_submit(rx)))
+		goto err_no_start;
+
+	tx = dmaengine_prep_slave_sg(ctlr->dma_tx, xfer->tx_sg.sgl,
+				     xfer->tx_sg.nents, DMA_MEM_TO_DEV, 0);
+	if (!tx || dma_submit_error(dmaengine_submit(tx))) {
+		dmaengine_terminate_sync(ctlr->dma_rx);
+		goto err_no_start;
+	}
+
+	bs->dma_xfer = xfer;
+	dma_async_issue_pending(ctlr->dma_rx);
+	dma_async_issue_pending(ctlr->dma_tx);
+
+	/* Request a byte whenever there is one, or space for one */
+	writel(0, bs->base + SPI_FIFO_CONFIG_1);
+	writel(SPI_FIFO_RX_DMA_EN | SPI_FIFO_TX_DMA_EN,
+	       bs->base + SPI_FIFO_CONFIG_0);
+
+	return 0;
+
+err_no_start:
+	xfer->error |= SPI_TRANS_FAIL_NO_START;
+
+	return -EAGAIN;
+}
+
 static int bl808_spi_transfer_one(struct spi_controller *ctlr,
 				  struct spi_device *spi,
 				  struct spi_transfer *xfer)
 {
 	struct bl808_spi *bs = spi_controller_get_devdata(ctlr);
 	u32 config = readl(bs->base + SPI_CONFIG) & ~SPI_CONFIG_MASTER_EN;
+	int ret;
 
 	writel(config, bs->base + SPI_CONFIG);
 	writel(SPI_FIFO_RX_CLR | SPI_FIFO_TX_CLR, bs->base + SPI_FIFO_CONFIG_0);
 	bl808_spi_set_speed(bs, xfer);
+
+	if (spi_xfer_is_dma_mapped(ctlr, spi, xfer)) {
+		ret = bl808_spi_start_dma(ctlr, xfer);
+		if (ret)
+			return ret;
+
+		writel(config | SPI_CONFIG_MASTER_EN, bs->base + SPI_CONFIG);
+
+		return 1;
+	}
 
 	bs->tx = xfer->tx_buf;
 	bs->rx = xfer->rx_buf;
@@ -177,6 +256,54 @@ static void bl808_spi_handle_err(struct spi_controller *ctlr,
 	bl808_spi_mask_ints(bs);
 	writel(readl(bs->base + SPI_CONFIG) & ~SPI_CONFIG_MASTER_EN,
 	       bs->base + SPI_CONFIG);
+
+	if (ctlr->dma_rx) {
+		writel(0, bs->base + SPI_FIFO_CONFIG_0);
+		dmaengine_terminate_sync(ctlr->dma_tx);
+		dmaengine_terminate_sync(ctlr->dma_rx);
+	}
+}
+
+/* DMA is optional */
+static int bl808_spi_init_dma(struct device *dev, struct spi_controller *ctlr,
+			      phys_addr_t base)
+{
+	struct dma_slave_config config = {
+		.src_addr = base + SPI_FIFO_RDATA,
+		.dst_addr = base + SPI_FIFO_WDATA,
+		.src_addr_width = DMA_SLAVE_BUSWIDTH_1_BYTE,
+		.dst_addr_width = DMA_SLAVE_BUSWIDTH_1_BYTE,
+		.src_maxburst = 1,
+		.dst_maxburst = 1,
+	};
+	struct dma_chan *rx, *tx;
+	int ret;
+
+	rx = devm_dma_request_chan(dev, "rx");
+	if (IS_ERR(rx))
+		return PTR_ERR(rx) == -ENODEV ? 0 : PTR_ERR(rx);
+
+	tx = devm_dma_request_chan(dev, "tx");
+	if (IS_ERR(tx))
+		return PTR_ERR(tx);
+
+	config.direction = DMA_DEV_TO_MEM;
+	ret = dmaengine_slave_config(rx, &config);
+	if (ret)
+		return ret;
+
+	config.direction = DMA_MEM_TO_DEV;
+	ret = dmaengine_slave_config(tx, &config);
+	if (ret)
+		return ret;
+
+	ctlr->dma_rx = rx;
+	ctlr->dma_tx = tx;
+	ctlr->can_dma = bl808_spi_can_dma;
+	/* Both directions always run */
+	ctlr->flags |= SPI_CONTROLLER_MUST_RX | SPI_CONTROLLER_MUST_TX;
+
+	return 0;
 }
 
 static int bl808_spi_probe(struct platform_device *pdev)
@@ -185,6 +312,7 @@ static int bl808_spi_probe(struct platform_device *pdev)
 	struct spi_controller *ctlr;
 	struct reset_control *rst;
 	struct bl808_spi *bs;
+	struct resource *res;
 	unsigned long rate;
 	int irq, ret;
 
@@ -194,7 +322,7 @@ static int bl808_spi_probe(struct platform_device *pdev)
 
 	bs = spi_controller_get_devdata(ctlr);
 
-	bs->base = devm_platform_ioremap_resource(pdev, 0);
+	bs->base = devm_platform_get_and_ioremap_resource(pdev, 0, &res);
 	if (IS_ERR(bs->base))
 		return PTR_ERR(bs->base);
 
@@ -224,6 +352,10 @@ static int bl808_spi_probe(struct platform_device *pdev)
 	ret = devm_request_irq(dev, irq, bl808_spi_irq, 0, dev_name(dev), ctlr);
 	if (ret)
 		return ret;
+
+	ret = bl808_spi_init_dma(dev, ctlr, res->start);
+	if (ret)
+		return dev_err_probe(dev, ret, "failed to set up DMA\n");
 
 	/*
 	 * The hardware chip select is deasserted when the FIFO is empty, so
