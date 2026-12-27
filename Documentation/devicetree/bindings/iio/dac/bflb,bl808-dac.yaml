@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/iio/dac/bflb,bl808-dac.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Bouffalo Lab BL808 DAC
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  Channel 0 is output A, on gpio11, and channel 1 is output B, on gpio4.
+
+properties:
+  compatible:
+    const: bflb,bl808-dac
+
+  reg:
+    items:
+      - description: configuration, in the general purpose analog interface
+      - description: control registers of the outputs, in the global registers
+
+  reg-names:
+    items:
+      - const: gpip
+      - const: glb
+
+  clocks:
+    items:
+      - description: bus clock
+      - description: clock of the converter
+
+  clock-names:
+    items:
+      - const: bus
+      - const: dac
+
+  resets:
+    maxItems: 1
+
+  '#io-channel-cells':
+    const: 1
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - clocks
+  - clock-names
+  - resets
+  - '#io-channel-cells'
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/bflb,bl808-clk.h>
+    #include <dt-bindings/reset/bflb,bl808-reset.h>
+
+    dac@20002040 {
+        compatible = "bflb,bl808-dac";
+        reg = <0x20002040 0x10>, <0x20000120 0x10>;
+        reg-names = "gpip", "glb";
+        clocks = <&glb CLK_GLB_GPIP>, <&glb CLK_GLB_DAC>;
+        clock-names = "bus", "dac";
+        resets = <&glb RST_GLB_GPIP>;
+        #io-channel-cells = <1>;
+    };
