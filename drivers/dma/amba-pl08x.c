@@ -787,6 +787,10 @@ static u32 pl08x_getbytes_chan(struct pl08x_dma_chan *plchan)
 	llis_va = txd->llis_va;
 	llis_bus = txd->llis_bus;
 
+	/* The last LLI of a cyclic transfer goes back to the first one */
+	if (txd->cyclic && clli == llis_bus)
+		return bytes;
+
 	llis_max_words = pl08x->lli_words * MAX_NUM_TSFR_LLIS;
 	BUG_ON(clli < llis_bus || clli >= llis_bus +
 						sizeof(u32) * llis_max_words);
