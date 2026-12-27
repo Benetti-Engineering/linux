@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/clock/bflb,bl808-audio-pll.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Bouffalo Lab BL808 audio PLL
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The audio PLL of BL808 has a fractional multiplier and a post divider, and its
+  output clocks I2S and the audio codec.
+
+properties:
+  compatible:
+    const: bflb,bl808-audio-pll
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: crystal oscillator
+
+  '#clock-cells':
+    const: 0
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - '#clock-cells'
+
+additionalProperties: false
+
+examples:
+  - |
+    clock-controller@20008750 {
+        compatible = "bflb,bl808-audio-pll";
+        reg = <0x20008750 0x30>;
+        clocks = <&xtal>;
+        #clock-cells = <0>;
+    };
