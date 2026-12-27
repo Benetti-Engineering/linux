@@ -124,6 +124,12 @@
 			status = "disabled";
 		};
 
+		aes: crypto@20004100 {
+			compatible = "bflb,bl808-aes";
+			reg = <0x20004100 0x100>;
+			clocks = <&glb CLK_GLB_SEC_ENG>;
+		};
+
 		trng: rng@20004200 {
 			compatible = "bflb,bl808-trng";
 			reg = <0x20004200 0x100>;
