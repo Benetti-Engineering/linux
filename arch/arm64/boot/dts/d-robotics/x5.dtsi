@@ -815,6 +815,18 @@
 			};
 		};
 
+		/* Not battery-backed: boards with a battery-backed RTC leave it off */
+		rtc@31010000 {
+			compatible = "d-robotics,x5-rtc";
+			reg = <0x0 0x31010000 0x0 0x10000>;
+			interrupts = <GIC_SPI 65 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&aon_crm X5_AON_RTC_CLK>,
+				 <&aon_crm X5_AON_RTC_PCLK>;
+			clock-names = "rtc", "pclk";
+			resets = <&aon_crm X5_AON_RTC_RESET>;
+			status = "disabled";
+		};
+
 		aon_crm: clock-controller@31020000 {
 			compatible = "d-robotics,x5-aon-crm";
 			reg = <0x0 0x31020000 0x0 0x1000>;
