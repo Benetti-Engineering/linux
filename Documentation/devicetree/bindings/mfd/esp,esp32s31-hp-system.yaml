@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/mfd/esp,esp32s31-hp-system.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Espressif ESP32-S31 HP_SYSTEM registers
+
+description:
+  The HP_SYSTEM register block holds system level controls of the high
+  power domain that belong to no single peripheral. Among them are the low
+  power controls of the memories inside some peripherals, such as the one
+  of the LCD and camera controller, which their drivers reach by phandle.
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+properties:
+  compatible:
+    items:
+      - const: esp,esp32s31-hp-system
+      - const: syscon
+
+  reg:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+
+additionalProperties: false
+
+examples:
+  - |
+    syscon@20586000 {
+        compatible = "esp,esp32s31-hp-system", "syscon";
+        reg = <0x20586000 0x400>;
+    };
+
+...
