@@ -9251,6 +9251,7 @@ M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
 L:	dmaengine@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/dma/esp,esp32s31-axi-dma.yaml
+F:	drivers/dma/esp32s31-axi-dma.c
 
 ESPRESSIF ESP32-S31 CLOCK DRIVER
 M:	Dou Yiwen <douyiwen@espressif.com>

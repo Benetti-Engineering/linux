@@ -204,6 +204,20 @@ config EP93XX_DMA
 	help
 	  Enable support for the Cirrus Logic EP93xx M2P/M2M DMA controller.
 
+config ESP32S31_AXI_DMA
+	tristate "Espressif ESP32-S31 AXI DMA support"
+	depends on ARCH_ESPRESSIF || COMPILE_TEST
+	depends on OF
+	select DMA_ENGINE
+	select DMA_VIRTUAL_CHANNELS
+	help
+	  Enable support for the AXI DMA controller of the Espressif
+	  ESP32-S31, which feeds the LCD controller. Only repeated transmit
+	  transfers, as used to scan a frame buffer out, are supported.
+
+	  To compile this driver as a module, choose M here: the module will be
+	  called esp32s31-axi-dma.
+
 config ESP32S31_GDMA
 	tristate "Espressif ESP32-S31 AHB DMA support"
 	depends on ARCH_ESPRESSIF || COMPILE_TEST

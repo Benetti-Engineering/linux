@@ -1,0 +1,572 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Espressif ESP32-S31 AXI DMA controller
+ *
+ * Copyright (C) 2026 Benetti Engineering sas
+ *
+ * Author: Giulio Benetti <giulio.benetti@benettiengineering.com>
+ *
+ * The controller has three channel pairs, each made of a transmit (OUT,
+ * memory to peripheral) and a receive (IN, peripheral to memory) half with
+ * their own registers and interrupt. Transfers follow a linked list of
+ * descriptors that the hardware fetches from memory. The peripheral is
+ * selected per half and there is no FIFO address to program: the request
+ * line also carries the data.
+ *
+ * Only the transmit halves are driven, and only with repeated transfers
+ * (DMA_PREP_REPEAT), which is what the LCD controller needs to scan a frame
+ * buffer out: the descriptors of a transfer form a ring. A transfer
+ * submitted with DMA_PREP_LOAD_EOT replaces the running one at the end of a
+ * pass, by pointing the last descriptor of the running ring at the new one.
+ */
+
+#include <linux/bitfield.h>
+#include <linux/bits.h>
+#include <linux/clk.h>
+#include <linux/dma-mapping.h>
+#include <linux/dmaengine.h>
+#include <linux/interrupt.h>
+#include <linux/io.h>
+#include <linux/module.h>
+#include <linux/of.h>
+#include <linux/of_dma.h>
+#include <linux/platform_device.h>
+#include <linux/reset.h>
+#include <linux/slab.h>
+#include <linux/spinlock.h>
+
+#include "virt-dma.h"
+
+#define ESP_AXI_DMA_NR_CHANS		3
+
+/* One register block per channel half */
+#define ESP_AXI_DMA_IN_CH(ch)		(0x000 + (ch) * 0x68)
+#define ESP_AXI_DMA_OUT_CH(ch)		(0x138 + (ch) * 0x68)
+
+/* Registers the two halves have at the same offset */
+#define ESP_AXI_DMA_INT_ST		0x04
+#define ESP_AXI_DMA_INT_ENA		0x08
+#define ESP_AXI_DMA_INT_CLR		0x0c
+#define ESP_AXI_DMA_PERI_SEL		0x44
+#define ESP_AXI_DMA_PERI_SEL_MASK	GENMASK(5, 0)
+#define ESP_AXI_DMA_PERI_SEL_NONE	0x3f
+
+#define ESP_AXI_DMA_IN_INT_ALL		GENMASK(10, 0)
+
+#define ESP_AXI_DMA_OUT_EOF		BIT(1)
+#define ESP_AXI_DMA_OUT_DSCR_ERR	BIT(2)
+#define ESP_AXI_DMA_OUT_INT_ALL		GENMASK(10, 0)
+
+/* Registers of a transmit half */
+#define ESP_AXI_DMA_OUT_CONF0		0x10
+#define ESP_AXI_DMA_OUT_RST		BIT(0)
+#define ESP_AXI_DMA_OUT_BURST_SIZE_SEL	GENMASK(7, 5)
+#define ESP_AXI_DMA_OUT_BURST_64	3
+#define ESP_AXI_DMA_OUTDSCR_BURST_EN	BIT(10)
+#define ESP_AXI_DMA_OUT_LINK1		0x20
+#define ESP_AXI_DMA_OUTLINK_STOP	BIT(0)
+#define ESP_AXI_DMA_OUTLINK_START	BIT(1)
+#define ESP_AXI_DMA_OUT_LINK2		0x24
+#define ESP_AXI_DMA_OUT_EOF_DES_ADDR	0x2c
+
+/* Address space the controller may access */
+#define ESP_AXI_DMA_INTR_MEM_START_ADDR	0x27c
+#define ESP_AXI_DMA_INTR_MEM_END_ADDR	0x280
+#define ESP_AXI_DMA_EXTR_MEM_START_ADDR	0x284
+#define ESP_AXI_DMA_EXTR_MEM_END_ADDR	0x288
+#define ESP_AXI_DMA_INTR_MEM_START	0x2f000000
+#define ESP_AXI_DMA_INTR_MEM_END	0x2f07ffff
+#define ESP_AXI_DMA_EXTR_MEM_START	0x40000000
+#define ESP_AXI_DMA_EXTR_MEM_END	0x53ffffff
+
+/* Descriptor control word */
+#define ESP_AXI_DMA_LLI_SIZE		GENMASK(11, 0)
+#define ESP_AXI_DMA_LLI_LENGTH		GENMASK(23, 12)
+#define ESP_AXI_DMA_LLI_SUC_EOF		BIT(30)
+#define ESP_AXI_DMA_LLI_OWNER_DMA	BIT(31)
+
+/*
+ * The size field is 12 bits wide. Stay on a multiple of the 64 byte bursts,
+ * which is also the cache line size.
+ */
+#define ESP_AXI_DMA_MAX_SEG_SIZE	4032
+
+/**
+ * struct esp_axi_dma_lli - hardware descriptor
+ * @ctrl: buffer size, number of valid bytes, end of frame and owner flags
+ * @buf: address of the buffer
+ * @next: address of the next descriptor
+ * @reserved: the hardware wants the descriptors on 8 byte boundaries
+ */
+struct esp_axi_dma_lli {
+	__le32 ctrl;
+	__le32 buf;
+	__le32 next;
+	__le32 reserved;
+};
+
+struct esp_axi_dma_desc {
+	struct virt_dma_desc vd;
+	struct esp_axi_dma_lli *lli;
+	dma_addr_t phys;
+	unsigned int nr_lli;
+};
+
+struct esp_axi_dma_chan {
+	struct virt_dma_chan vc;
+	unsigned int id;
+	u32 periph;
+	/* The transfer the hardware repeats */
+	struct esp_axi_dma_desc *desc;
+	/* The transfer the hardware was told to move to, until it gets there */
+	struct esp_axi_dma_desc *next;
+};
+
+struct esp_axi_dma {
+	struct dma_device ddev;
+	void __iomem *base;
+	struct reset_control *rst;
+	struct esp_axi_dma_chan chans[ESP_AXI_DMA_NR_CHANS];
+};
+
+static struct esp_axi_dma_chan *to_esp_axi_dma_chan(struct dma_chan *chan)
+{
+	return container_of(chan, struct esp_axi_dma_chan, vc.chan);
+}
+
+static struct esp_axi_dma *to_esp_axi_dma(struct esp_axi_dma_chan *c)
+{
+	return container_of(c->vc.chan.device, struct esp_axi_dma, ddev);
+}
+
+static struct esp_axi_dma_desc *to_esp_axi_dma_desc(struct virt_dma_desc *vd)
+{
+	return container_of(vd, struct esp_axi_dma_desc, vd);
+}
+
+static void __iomem *esp_axi_dma_out(struct esp_axi_dma_chan *c)
+{
+	return to_esp_axi_dma(c)->base + ESP_AXI_DMA_OUT_CH(c->id);
+}
+
+static dma_addr_t esp_axi_dma_last_lli(struct esp_axi_dma_desc *desc)
+{
+	return desc->phys + (desc->nr_lli - 1) * sizeof(*desc->lli);
+}
+
+static void esp_axi_dma_stop(struct esp_axi_dma_chan *c)
+{
+	void __iomem *out = esp_axi_dma_out(c);
+	u32 conf0;
+
+	writel(0, out + ESP_AXI_DMA_INT_ENA);
+	writel(ESP_AXI_DMA_OUTLINK_STOP, out + ESP_AXI_DMA_OUT_LINK1);
+	/* Reset the state machine: the descriptors are freed after this. */
+	conf0 = readl(out + ESP_AXI_DMA_OUT_CONF0);
+	writel(conf0 | ESP_AXI_DMA_OUT_RST, out + ESP_AXI_DMA_OUT_CONF0);
+	writel(conf0, out + ESP_AXI_DMA_OUT_CONF0);
+	writel(ESP_AXI_DMA_OUT_INT_ALL, out + ESP_AXI_DMA_INT_CLR);
+}
+
+/*
+ * Same order as the vendor HAL: reset the half, point it at the first
+ * descriptor, then start it. The end of frame flag is raised when the data
+ * is fetched from memory, not when the peripheral has taken it.
+ */
+static void esp_axi_dma_start(struct esp_axi_dma_chan *c)
+{
+	void __iomem *out = esp_axi_dma_out(c);
+	u32 conf0;
+
+	conf0 = ESP_AXI_DMA_OUTDSCR_BURST_EN |
+		FIELD_PREP(ESP_AXI_DMA_OUT_BURST_SIZE_SEL,
+			   ESP_AXI_DMA_OUT_BURST_64);
+
+	writel(conf0 | ESP_AXI_DMA_OUT_RST, out + ESP_AXI_DMA_OUT_CONF0);
+	writel(conf0, out + ESP_AXI_DMA_OUT_CONF0);
+
+	writel(FIELD_PREP(ESP_AXI_DMA_PERI_SEL_MASK, c->periph),
+	       out + ESP_AXI_DMA_PERI_SEL);
+
+	writel(ESP_AXI_DMA_OUT_INT_ALL, out + ESP_AXI_DMA_INT_CLR);
+	writel(ESP_AXI_DMA_OUT_DSCR_ERR, out + ESP_AXI_DMA_INT_ENA);
+
+	writel(lower_32_bits(c->desc->phys), out + ESP_AXI_DMA_OUT_LINK2);
+	writel(ESP_AXI_DMA_OUTLINK_START, out + ESP_AXI_DMA_OUT_LINK1);
+}
+
+/*
+ * Take the next issued transfer. An idle channel starts it. A running one
+ * moves to it at the end of the current pass, if the transfer asks for that,
+ * and one move at a time: the hardware reads descriptors ahead, so the
+ * running ring may go round once more before the new one is reached. The end
+ * of frame interrupt, which names the descriptor it comes from, tells when
+ * that happened; it is only enabled while a move is pending.
+ */
+static void esp_axi_dma_load(struct esp_axi_dma_chan *c)
+{
+	struct virt_dma_desc *vd = vchan_next_desc(&c->vc);
+	void __iomem *out = esp_axi_dma_out(c);
+	struct esp_axi_dma_desc *desc;
+
+	if (!vd || c->next)
+		return;
+
+	desc = to_esp_axi_dma_desc(vd);
+
+	if (!c->desc) {
+		list_del(&vd->node);
+		c->desc = desc;
+		esp_axi_dma_start(c);
+		return;
+	}
+
+	if (!(vd->tx.flags & DMA_PREP_LOAD_EOT))
+		return;
+
+	list_del(&vd->node);
+	c->next = desc;
+
+	c->desc->lli[c->desc->nr_lli - 1].next =
+		cpu_to_le32(lower_32_bits(desc->phys));
+
+	writel(ESP_AXI_DMA_OUT_EOF, out + ESP_AXI_DMA_INT_CLR);
+	writel(ESP_AXI_DMA_OUT_DSCR_ERR | ESP_AXI_DMA_OUT_EOF,
+	       out + ESP_AXI_DMA_INT_ENA);
+}
+
+static irqreturn_t esp_axi_dma_out_irq(int irq, void *data)
+{
+	struct esp_axi_dma_chan *c = data;
+	void __iomem *out = esp_axi_dma_out(c);
+	u32 status, eof_addr;
+
+	status = readl(out + ESP_AXI_DMA_INT_ST);
+	if (!status)
+		return IRQ_NONE;
+
+	writel(status, out + ESP_AXI_DMA_INT_CLR);
+
+	if (status & ESP_AXI_DMA_OUT_DSCR_ERR)
+		dev_err_ratelimited(c->vc.chan.device->dev,
+				    "channel %u descriptor error\n", c->id);
+
+	spin_lock(&c->vc.lock);
+	if ((status & ESP_AXI_DMA_OUT_EOF) && c->next) {
+		eof_addr = readl(out + ESP_AXI_DMA_OUT_EOF_DES_ADDR);
+
+		/* A pass of the new ring has ended: the old one is free. */
+		if (eof_addr == lower_32_bits(esp_axi_dma_last_lli(c->next))) {
+			vchan_cookie_complete(&c->desc->vd);
+			c->desc = c->next;
+			c->next = NULL;
+
+			writel(ESP_AXI_DMA_OUT_DSCR_ERR,
+			       out + ESP_AXI_DMA_INT_ENA);
+			esp_axi_dma_load(c);
+		}
+	}
+	spin_unlock(&c->vc.lock);
+
+	return IRQ_HANDLED;
+}
+
+static void esp_axi_dma_desc_free(struct virt_dma_desc *vd)
+{
+	struct esp_axi_dma_desc *desc = to_esp_axi_dma_desc(vd);
+
+	dma_free_coherent(vd->tx.chan->device->dev,
+			  desc->nr_lli * sizeof(*desc->lli), desc->lli,
+			  desc->phys);
+	kfree(desc);
+}
+
+static struct dma_async_tx_descriptor *
+esp_axi_dma_prep_interleaved(struct dma_chan *chan,
+			     struct dma_interleaved_template *xt,
+			     unsigned long flags)
+{
+	struct esp_axi_dma_chan *c = to_esp_axi_dma_chan(chan);
+	struct esp_axi_dma_desc *desc;
+	dma_addr_t buf = xt->src_start;
+	unsigned int i;
+	size_t len;
+
+	/* One contiguous buffer, sent to the peripheral again and again. */
+	if (xt->dir != DMA_MEM_TO_DEV || !(flags & DMA_PREP_REPEAT) ||
+	    xt->numf != 1 || xt->frame_size != 1 || !xt->sgl[0].size)
+		return NULL;
+
+	len = xt->sgl[0].size;
+
+	desc = kzalloc(sizeof(*desc), GFP_NOWAIT);
+	if (!desc)
+		return NULL;
+
+	desc->nr_lli = DIV_ROUND_UP(len, ESP_AXI_DMA_MAX_SEG_SIZE);
+	desc->lli = dma_alloc_coherent(chan->device->dev,
+				       desc->nr_lli * sizeof(*desc->lli),
+				       &desc->phys, GFP_NOWAIT);
+	if (!desc->lli) {
+		kfree(desc);
+		return NULL;
+	}
+
+	for (i = 0; i < desc->nr_lli; i++) {
+		size_t seg = min_t(size_t, len, ESP_AXI_DMA_MAX_SEG_SIZE);
+		struct esp_axi_dma_lli *lli = &desc->lli[i];
+		unsigned int next = (i + 1) % desc->nr_lli;
+		u32 ctrl;
+
+		ctrl = FIELD_PREP(ESP_AXI_DMA_LLI_SIZE, seg) |
+		       FIELD_PREP(ESP_AXI_DMA_LLI_LENGTH, seg) |
+		       ESP_AXI_DMA_LLI_OWNER_DMA;
+		if (!next)
+			ctrl |= ESP_AXI_DMA_LLI_SUC_EOF;
+
+		lli->ctrl = cpu_to_le32(ctrl);
+		lli->buf = cpu_to_le32(lower_32_bits(buf));
+		lli->next = cpu_to_le32(lower_32_bits(desc->phys +
+						      next * sizeof(*lli)));
+
+		buf += seg;
+		len -= seg;
+	}
+
+	return vchan_tx_prep(&c->vc, &desc->vd, flags);
+}
+
+/* Nothing to configure: the peripheral has no address and no burst size. */
+static int esp_axi_dma_config(struct dma_chan *chan,
+			      struct dma_slave_config *config)
+{
+	return 0;
+}
+
+static void esp_axi_dma_issue_pending(struct dma_chan *chan)
+{
+	struct esp_axi_dma_chan *c = to_esp_axi_dma_chan(chan);
+	unsigned long flags;
+
+	spin_lock_irqsave(&c->vc.lock, flags);
+	if (vchan_issue_pending(&c->vc))
+		esp_axi_dma_load(c);
+	spin_unlock_irqrestore(&c->vc.lock, flags);
+}
+
+/*
+ * The descriptors come from dma_alloc_coherent(), which may not be freed
+ * with interrupts off, and this may be called from atomic context: leave
+ * everything to esp_axi_dma_synchronize().
+ */
+static int esp_axi_dma_terminate_all(struct dma_chan *chan)
+{
+	struct esp_axi_dma_chan *c = to_esp_axi_dma_chan(chan);
+	unsigned long flags;
+	LIST_HEAD(head);
+
+	spin_lock_irqsave(&c->vc.lock, flags);
+	esp_axi_dma_stop(c);
+	vchan_get_all_descriptors(&c->vc, &head);
+	list_splice_tail(&head, &c->vc.desc_terminated);
+	if (c->desc) {
+		vchan_terminate_vdesc(&c->desc->vd);
+		c->desc = NULL;
+	}
+	if (c->next) {
+		vchan_terminate_vdesc(&c->next->vd);
+		c->next = NULL;
+	}
+	spin_unlock_irqrestore(&c->vc.lock, flags);
+
+	return 0;
+}
+
+static void esp_axi_dma_synchronize(struct dma_chan *chan)
+{
+	struct esp_axi_dma_chan *c = to_esp_axi_dma_chan(chan);
+
+	vchan_synchronize(&c->vc);
+}
+
+static void esp_axi_dma_free_chan_resources(struct dma_chan *chan)
+{
+	struct esp_axi_dma_chan *c = to_esp_axi_dma_chan(chan);
+
+	esp_axi_dma_terminate_all(chan);
+	vchan_synchronize(&c->vc);
+	vchan_free_chan_resources(&c->vc);
+
+	writel(ESP_AXI_DMA_PERI_SEL_NONE,
+	       esp_axi_dma_out(c) + ESP_AXI_DMA_PERI_SEL);
+}
+
+static struct dma_chan *esp_axi_dma_xlate(struct of_phandle_args *spec,
+					  struct of_dma *ofdma)
+{
+	struct esp_axi_dma *adma = ofdma->of_dma_data;
+	struct dma_chan *chan;
+
+	if (spec->args_count != 1 ||
+	    spec->args[0] >= ESP_AXI_DMA_PERI_SEL_NONE)
+		return NULL;
+
+	chan = dma_get_any_slave_channel(&adma->ddev);
+	if (!chan)
+		return NULL;
+
+	to_esp_axi_dma_chan(chan)->periph = spec->args[0];
+
+	return chan;
+}
+
+static void esp_axi_dma_assert_reset(void *data)
+{
+	reset_control_assert(data);
+}
+
+static void esp_axi_dma_of_dma_free(void *data)
+{
+	of_dma_controller_free(data);
+}
+
+static int esp_axi_dma_probe(struct platform_device *pdev)
+{
+	struct device *dev = &pdev->dev;
+	struct esp_axi_dma *adma;
+	struct dma_device *ddev;
+	struct clk *clk;
+	unsigned int i;
+	int ret;
+
+	adma = devm_kzalloc(dev, sizeof(*adma), GFP_KERNEL);
+	if (!adma)
+		return -ENOMEM;
+
+	adma->base = devm_platform_ioremap_resource(pdev, 0);
+	if (IS_ERR(adma->base))
+		return PTR_ERR(adma->base);
+
+	clk = devm_clk_get_enabled(dev, NULL);
+	if (IS_ERR(clk))
+		return dev_err_probe(dev, PTR_ERR(clk), "failed to get clock\n");
+
+	adma->rst = devm_reset_control_get_exclusive(dev, NULL);
+	if (IS_ERR(adma->rst))
+		return dev_err_probe(dev, PTR_ERR(adma->rst),
+				     "failed to get reset\n");
+
+	/* Start from the reset state, whatever the boot stages left. */
+	ret = reset_control_assert(adma->rst);
+	if (ret)
+		return dev_err_probe(dev, ret, "failed to assert reset\n");
+
+	ret = reset_control_deassert(adma->rst);
+	if (ret)
+		return dev_err_probe(dev, ret, "failed to deassert reset\n");
+
+	ret = devm_add_action_or_reset(dev, esp_axi_dma_assert_reset,
+				       adma->rst);
+	if (ret)
+		return ret;
+
+	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32));
+	if (ret)
+		return ret;
+
+	/* The windows the vendor HAL opens: HP SRAM, flash and external RAM. */
+	writel(ESP_AXI_DMA_INTR_MEM_START,
+	       adma->base + ESP_AXI_DMA_INTR_MEM_START_ADDR);
+	writel(ESP_AXI_DMA_INTR_MEM_END,
+	       adma->base + ESP_AXI_DMA_INTR_MEM_END_ADDR);
+	writel(ESP_AXI_DMA_EXTR_MEM_START,
+	       adma->base + ESP_AXI_DMA_EXTR_MEM_START_ADDR);
+	writel(ESP_AXI_DMA_EXTR_MEM_END,
+	       adma->base + ESP_AXI_DMA_EXTR_MEM_END_ADDR);
+
+	ddev = &adma->ddev;
+	ddev->dev = dev;
+	INIT_LIST_HEAD(&ddev->channels);
+
+	for (i = 0; i < ESP_AXI_DMA_NR_CHANS; i++) {
+		struct esp_axi_dma_chan *c = &adma->chans[i];
+		char name[8];
+		int irq;
+
+		c->id = i;
+		c->periph = ESP_AXI_DMA_PERI_SEL_NONE;
+		c->vc.desc_free = esp_axi_dma_desc_free;
+		vchan_init(&c->vc, ddev);
+
+		/* The receive halves are not used: keep them quiet. */
+		writel(0, adma->base + ESP_AXI_DMA_IN_CH(i) +
+			  ESP_AXI_DMA_INT_ENA);
+		writel(ESP_AXI_DMA_IN_INT_ALL,
+		       adma->base + ESP_AXI_DMA_IN_CH(i) + ESP_AXI_DMA_INT_CLR);
+		writel(0, adma->base + ESP_AXI_DMA_OUT_CH(i) +
+			  ESP_AXI_DMA_INT_ENA);
+
+		snprintf(name, sizeof(name), "out%u", i);
+		irq = platform_get_irq_byname(pdev, name);
+		if (irq < 0)
+			return irq;
+
+		ret = devm_request_irq(dev, irq, esp_axi_dma_out_irq, 0,
+				       dev_name(dev), c);
+		if (ret)
+			return dev_err_probe(dev, ret,
+					     "failed to request %s\n", name);
+	}
+
+	dma_cap_set(DMA_SLAVE, ddev->cap_mask);
+	dma_cap_set(DMA_INTERLEAVE, ddev->cap_mask);
+	dma_cap_set(DMA_REPEAT, ddev->cap_mask);
+	dma_cap_set(DMA_LOAD_EOT, ddev->cap_mask);
+
+	ddev->device_free_chan_resources = esp_axi_dma_free_chan_resources;
+	ddev->device_prep_interleaved_dma = esp_axi_dma_prep_interleaved;
+	ddev->device_config = esp_axi_dma_config;
+	ddev->device_issue_pending = esp_axi_dma_issue_pending;
+	ddev->device_tx_status = dma_cookie_status;
+	ddev->device_terminate_all = esp_axi_dma_terminate_all;
+	ddev->device_synchronize = esp_axi_dma_synchronize;
+	ddev->dst_addr_widths = BIT(DMA_SLAVE_BUSWIDTH_1_BYTE) |
+				BIT(DMA_SLAVE_BUSWIDTH_2_BYTES) |
+				BIT(DMA_SLAVE_BUSWIDTH_4_BYTES);
+	ddev->directions = BIT(DMA_MEM_TO_DEV);
+	ddev->residue_granularity = DMA_RESIDUE_GRANULARITY_DESCRIPTOR;
+
+	ret = dmaenginem_async_device_register(ddev);
+	if (ret)
+		return dev_err_probe(dev, ret,
+				     "failed to register DMA device\n");
+
+	ret = of_dma_controller_register(dev->of_node, esp_axi_dma_xlate,
+					 adma);
+	if (ret)
+		return dev_err_probe(dev, ret,
+				     "failed to register DMA controller\n");
+
+	return devm_add_action_or_reset(dev, esp_axi_dma_of_dma_free,
+					dev->of_node);
+}
+
+static const struct of_device_id esp_axi_dma_of_match[] = {
+	{ .compatible = "esp,esp32s31-axi-dma" },
+	{ /* sentinel */ }
+};
+MODULE_DEVICE_TABLE(of, esp_axi_dma_of_match);
+
+static struct platform_driver esp_axi_dma_driver = {
+	.probe = esp_axi_dma_probe,
+	.driver = {
+		.name = "esp32s31-axi-dma",
+		.of_match_table = esp_axi_dma_of_match,
+		.suppress_bind_attrs = true,
+	},
+};
+module_platform_driver(esp_axi_dma_driver);
+
+MODULE_AUTHOR("Giulio Benetti <giulio.benetti@benettiengineering.com>");
+MODULE_DESCRIPTION("Espressif ESP32-S31 AXI DMA controller driver");
+MODULE_LICENSE("GPL");
