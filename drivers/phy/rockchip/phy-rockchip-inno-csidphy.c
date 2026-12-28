@@ -32,6 +32,10 @@
 
 #define RK3588_CSIDPHY_GRF_CON0		0x0000
 
+#define RV1126B_GRF_CSIPHY0_CON		0x50010
+#define RV1126B_GRF_CSIPHY1_CON		0x50014
+#define RV1126B_GRF_VI_MISC_CON		0x50020
+
 /* PHY */
 #define CSIDPHY_CTRL_LANE_ENABLE		0x00
 #define CSIDPHY_CTRL_LANE_ENABLE_CK		BIT(6)
@@ -73,6 +77,10 @@
 #define CSIDPHY_CLK_PHASE_MASK			GENMASK(6, 4)
 #define CSIDPHY_CLK_PHASE_DEFAULT		3
 
+/* not present on all variants */
+#define RV1126B_CSIDPHY_PATH0_MODE_SEL		0x6cc
+#define CSIDPHY_PATH_MODE_SEL_MIPI		0x2
+
 #define RESETS_MAX				2
 
 /*
@@ -89,6 +97,8 @@ enum dphy_reg_id {
 	GRF_DPHY_CSIPHY_FORCERXMODE,
 	GRF_DPHY_CSIPHY_CLKLANE_EN,
 	GRF_DPHY_CSIPHY_DATALANE_EN,
+	/* rv1126b */
+	GRF_DPHY_CSIPHY_LANE_SEL,
 	GRF_DPHY_REG_MAX,
 };
 
@@ -130,6 +140,21 @@ static const struct dphy_reg rk3588_grf_dphy_regs[GRF_DPHY_REG_MAX] = {
 	[GRF_DPHY_CSIPHY_CLKLANE_EN] = PHY_REG(RK3588_CSIDPHY_GRF_CON0, 1, 8),
 };
 
+/* The two PHYs of the RV1126B share one GRF. */
+static const struct dphy_reg rv1126b_grf_dphy_regs[][GRF_DPHY_REG_MAX] = {
+	{
+		[GRF_DPHY_CSIPHY_FORCERXMODE] = PHY_REG(RV1126B_GRF_CSIPHY0_CON, 4, 0),
+		[GRF_DPHY_CSIPHY_DATALANE_EN] = PHY_REG(RV1126B_GRF_CSIPHY0_CON, 4, 4),
+		[GRF_DPHY_CSIPHY_CLKLANE_EN] = PHY_REG(RV1126B_GRF_CSIPHY0_CON, 1, 8),
+		[GRF_DPHY_CSIPHY_LANE_SEL] = PHY_REG(RV1126B_GRF_VI_MISC_CON, 1, 0),
+	}, {
+		[GRF_DPHY_CSIPHY_FORCERXMODE] = PHY_REG(RV1126B_GRF_CSIPHY1_CON, 4, 0),
+		[GRF_DPHY_CSIPHY_DATALANE_EN] = PHY_REG(RV1126B_GRF_CSIPHY1_CON, 4, 4),
+		[GRF_DPHY_CSIPHY_CLKLANE_EN] = PHY_REG(RV1126B_GRF_CSIPHY1_CON, 1, 8),
+		[GRF_DPHY_CSIPHY_LANE_SEL] = PHY_REG(RV1126B_GRF_VI_MISC_CON, 1, 1),
+	},
+};
+
 struct hsfreq_range {
 	u32 range_h;
 	u8 cfg_bit;
@@ -139,9 +164,17 @@ struct dphy_drv_data {
 	int pwrctl_offset;
 	int ths_settle_offset;
 	int calib_offset;
+	int path_mode_offset;
 	const struct hsfreq_range *hsfreq_ranges;
 	int num_hsfreq_ranges;
 	const struct dphy_reg *grf_regs;
+	/*
+	 * For SoCs where the PHYs share one GRF: the address of each PHY and
+	 * its GRF registers. grf_regs is not used then.
+	 */
+	const struct dphy_reg (*grf_regs_per_phy)[GRF_DPHY_REG_MAX];
+	const u32 *phy_addrs;
+	unsigned int phys_num;
 	const char *const *resets;
 	unsigned int resets_num;
 };
@@ -154,6 +187,7 @@ struct rockchip_inno_csidphy {
 	struct reset_control_bulk_data resets[RESETS_MAX];
 	unsigned int resets_num;
 	const struct dphy_drv_data *drv_data;
+	const struct dphy_reg *grf_regs;
 	struct phy_configure_opts_mipi_dphy config;
 	u8 hsfreq;
 	int clk_phase;
@@ -162,8 +196,7 @@ struct rockchip_inno_csidphy {
 static inline void write_grf_reg(struct rockchip_inno_csidphy *priv,
 				 int index, u8 value)
 {
-	const struct dphy_drv_data *drv_data = priv->drv_data;
-	const struct dphy_reg *reg = &drv_data->grf_regs[index];
+	const struct dphy_reg *reg = &priv->grf_regs[index];
 
 	if (reg->valid)
 		regmap_write(priv->grf, reg->offset,
@@ -310,6 +343,10 @@ static int rockchip_inno_csidphy_power_on(struct phy *phy)
 		rockchip_inno_csidphy_ths_settle(priv, priv->hsfreq,
 						 CSIDPHY_LANE_THS_SETTLE(i));
 
+	if (drv_data->path_mode_offset >= 0)
+		writel(CSIDPHY_PATH_MODE_SEL_MIPI,
+		       priv->phy_base + drv_data->path_mode_offset);
+
 	if (priv->clk_phase >= 0) {
 		val = readl(priv->phy_base + CSIDPHY_LANE_CLK_3_PHASE);
 		val &= ~CSIDPHY_CLK_PHASE_MASK;
@@ -317,6 +354,8 @@ static int rockchip_inno_csidphy_power_on(struct phy *phy)
 		writel(val, priv->phy_base + CSIDPHY_LANE_CLK_3_PHASE);
 	}
 
+	/* the four data lanes are not split between two sensors */
+	write_grf_reg(priv, GRF_DPHY_CSIPHY_LANE_SEL, 0x0);
 	write_grf_reg(priv, GRF_DPHY_CSIPHY_CLKLANE_EN, 0x1);
 	write_grf_reg(priv, GRF_DPHY_CSIPHY_DATALANE_EN,
 		      GENMASK(priv->config.lanes - 1, 0));
@@ -376,6 +415,7 @@ static const struct dphy_drv_data rk1808_mipidphy_drv_data = {
 	.pwrctl_offset = -1,
 	.ths_settle_offset = RK1808_CSIDPHY_CLK_WR_THS_SETTLE,
 	.calib_offset = RK1808_CSIDPHY_CLK_CALIB_EN,
+	.path_mode_offset = -1,
 	.hsfreq_ranges = rk1808_mipidphy_hsfreq_ranges,
 	.num_hsfreq_ranges = ARRAY_SIZE(rk1808_mipidphy_hsfreq_ranges),
 	.grf_regs = rk1808_grf_dphy_regs,
@@ -387,6 +427,7 @@ static const struct dphy_drv_data rk3326_mipidphy_drv_data = {
 	.pwrctl_offset = CSIDPHY_CTRL_PWRCTL,
 	.ths_settle_offset = RK3326_CSIDPHY_CLK_WR_THS_SETTLE,
 	.calib_offset = -1,
+	.path_mode_offset = -1,
 	.hsfreq_ranges = rk3326_mipidphy_hsfreq_ranges,
 	.num_hsfreq_ranges = ARRAY_SIZE(rk3326_mipidphy_hsfreq_ranges),
 	.grf_regs = rk3326_grf_dphy_regs,
@@ -398,6 +439,7 @@ static const struct dphy_drv_data rk3368_mipidphy_drv_data = {
 	.pwrctl_offset = CSIDPHY_CTRL_PWRCTL,
 	.ths_settle_offset = RK3368_CSIDPHY_CLK_WR_THS_SETTLE,
 	.calib_offset = -1,
+	.path_mode_offset = -1,
 	.hsfreq_ranges = rk3368_mipidphy_hsfreq_ranges,
 	.num_hsfreq_ranges = ARRAY_SIZE(rk3368_mipidphy_hsfreq_ranges),
 	.grf_regs = rk3368_grf_dphy_regs,
@@ -409,6 +451,7 @@ static const struct dphy_drv_data rk3568_mipidphy_drv_data = {
 	.pwrctl_offset = -1,
 	.ths_settle_offset = RK3568_CSIDPHY_CLK_WR_THS_SETTLE,
 	.calib_offset = RK3568_CSIDPHY_CLK_CALIB_EN,
+	.path_mode_offset = -1,
 	.hsfreq_ranges = rk1808_mipidphy_hsfreq_ranges,
 	.num_hsfreq_ranges = ARRAY_SIZE(rk1808_mipidphy_hsfreq_ranges),
 	.grf_regs = rk3568_grf_dphy_regs,
@@ -420,6 +463,7 @@ static const struct dphy_drv_data rk3576_mipidphy_drv_data = {
 	.pwrctl_offset = -1,
 	.ths_settle_offset = RK3568_CSIDPHY_CLK_WR_THS_SETTLE,
 	.calib_offset = RK3568_CSIDPHY_CLK_CALIB_EN,
+	.path_mode_offset = -1,
 	.hsfreq_ranges = rk1808_mipidphy_hsfreq_ranges,
 	.num_hsfreq_ranges = ARRAY_SIZE(rk1808_mipidphy_hsfreq_ranges),
 	.grf_regs = rk3588_grf_dphy_regs,
@@ -431,11 +475,31 @@ static const struct dphy_drv_data rk3588_mipidphy_drv_data = {
 	.pwrctl_offset = -1,
 	.ths_settle_offset = RK3568_CSIDPHY_CLK_WR_THS_SETTLE,
 	.calib_offset = RK3568_CSIDPHY_CLK_CALIB_EN,
+	.path_mode_offset = -1,
 	.hsfreq_ranges = rk1808_mipidphy_hsfreq_ranges,
 	.num_hsfreq_ranges = ARRAY_SIZE(rk1808_mipidphy_hsfreq_ranges),
 	.grf_regs = rk3588_grf_dphy_regs,
 	.resets = rk3588_reset_names,
 	.resets_num = ARRAY_SIZE(rk3588_reset_names),
+};
+
+static const u32 rv1126b_mipidphy_addrs[] = {
+	0x21c40000,
+	0x21c50000,
+};
+
+static const struct dphy_drv_data rv1126b_mipidphy_drv_data = {
+	.pwrctl_offset = -1,
+	.ths_settle_offset = RK3568_CSIDPHY_CLK_WR_THS_SETTLE,
+	.calib_offset = RK3568_CSIDPHY_CLK_CALIB_EN,
+	.path_mode_offset = RV1126B_CSIDPHY_PATH0_MODE_SEL,
+	.hsfreq_ranges = rk1808_mipidphy_hsfreq_ranges,
+	.num_hsfreq_ranges = ARRAY_SIZE(rk1808_mipidphy_hsfreq_ranges),
+	.grf_regs_per_phy = rv1126b_grf_dphy_regs,
+	.phy_addrs = rv1126b_mipidphy_addrs,
+	.phys_num = ARRAY_SIZE(rv1126b_mipidphy_addrs),
+	.resets = rk3368_reset_names,
+	.resets_num = ARRAY_SIZE(rk3368_reset_names),
 };
 
 static const struct of_device_id rockchip_inno_csidphy_match_id[] = {
@@ -467,6 +531,10 @@ static const struct of_device_id rockchip_inno_csidphy_match_id[] = {
 		.compatible = "rockchip,rk3588-csi-dphy",
 		.data = &rk3588_mipidphy_drv_data,
 	},
+	{
+		.compatible = "rockchip,rv1126b-csi-dphy",
+		.data = &rv1126b_mipidphy_drv_data,
+	},
 	{}
 };
 MODULE_DEVICE_TABLE(of, rockchip_inno_csidphy_match_id);
@@ -476,6 +544,7 @@ static int rockchip_inno_csidphy_probe(struct platform_device *pdev)
 	struct rockchip_inno_csidphy *priv;
 	struct device *dev = &pdev->dev;
 	struct phy_provider *phy_provider;
+	struct resource *res;
 	struct phy *phy;
 	u32 phase;
 	int ret;
@@ -512,9 +581,17 @@ static int rockchip_inno_csidphy_probe(struct platform_device *pdev)
 		return PTR_ERR(priv->grf);
 	}
 
-	priv->phy_base = devm_platform_ioremap_resource(pdev, 0);
+	priv->phy_base = devm_platform_get_and_ioremap_resource(pdev, 0, &res);
 	if (IS_ERR(priv->phy_base))
 		return PTR_ERR(priv->phy_base);
+
+	priv->grf_regs = priv->drv_data->grf_regs;
+	for (unsigned int i = 0; i < priv->drv_data->phys_num; i++) {
+		if (res->start == priv->drv_data->phy_addrs[i])
+			priv->grf_regs = priv->drv_data->grf_regs_per_phy[i];
+	}
+	if (!priv->grf_regs)
+		return dev_err_probe(dev, -EINVAL, "unknown PHY address\n");
 
 	priv->pclk = devm_clk_get(dev, "pclk");
 	if (IS_ERR(priv->pclk)) {
