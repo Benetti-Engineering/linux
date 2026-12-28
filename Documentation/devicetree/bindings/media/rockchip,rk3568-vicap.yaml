@@ -29,6 +29,7 @@ properties:
       - rockchip,rk3568-vicap
       - rockchip,rk3576-vicap
       - rockchip,rk3588-vicap
+      - rockchip,rv1126b-vicap
 
   reg:
     maxItems: 1
@@ -56,11 +57,11 @@ properties:
     maxItems: 1
 
   resets:
-    minItems: 5
+    minItems: 4
     maxItems: 9
 
   reset-names:
-    minItems: 5
+    minItems: 4
     maxItems: 9
 
   rockchip,grf:
@@ -203,6 +204,7 @@ allOf:
           maxItems: 4
 
         resets:
+          minItems: 5
           maxItems: 5
 
         reset-names:
@@ -292,6 +294,37 @@ allOf:
             - const: irst3
             - const: irst4
             - const: irst5
+
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: rockchip,rv1126b-vicap
+    then:
+      properties:
+        clocks:
+          maxItems: 4
+
+        clock-names:
+          maxItems: 4
+
+        resets:
+          maxItems: 4
+
+        reset-names:
+          items:
+            - const: arst
+            - const: hrst
+            - const: drst
+            - const: irst
+
+        ports:
+          properties:
+            port@5: false
+
+            port@6: false
+
+            port@11: false
 
 additionalProperties: false
 
