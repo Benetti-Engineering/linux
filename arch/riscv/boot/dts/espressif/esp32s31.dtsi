@@ -485,6 +485,20 @@
 			status = "disabled";
 		};
 
+		/*
+		 * RTC watchdog, in the low-power domain. It can reset the
+		 * whole chip and counts the low-power slow clock.
+		 */
+		rtc_wdt: watchdog@20801000 {
+			compatible = "esp,esp32s31-rtc-wdt";
+			reg = <0x20801000 0x400>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_LP_WDT_INTR_SOURCE */
+			interrupts = <136 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ESP_S31_CLK_LP_SLOW>;
+			esp,efuse = <&efuse>;
+		};
+
 		systimer: timer@20399000 {
 			compatible = "esp,esp32s31-systimer";
 			reg = <0x20399000 0x100>;
