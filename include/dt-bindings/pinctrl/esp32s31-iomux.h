@@ -607,5 +607,15 @@
 #define ESP_FUNC_S31_I2S0_WS_ID				43
 #define ESP_FUNC_S31_I2S0_DOUT_ID			44
 #define ESP_FUNC_S31_I2S0_DIN_ID			45
+/*
+ * LCD_CAM driving an RGB panel: pixel clock, data enable, the two syncs and
+ * the data lines. The 24 data line IDs are consecutive.
+ */
+#define ESP_FUNC_S31_LCD_PCLK_ID			46
+#define ESP_FUNC_S31_LCD_DE_ID				47
+#define ESP_FUNC_S31_LCD_HSYNC_ID			48
+#define ESP_FUNC_S31_LCD_VSYNC_ID			49
+#define ESP_FUNC_S31_LCD_DATA0_ID			50
+#define ESP_FUNC_S31_LCD_DATA(n)			(ESP_FUNC_S31_LCD_DATA0_ID + (n))
 
 #endif /* ESP32S31_IOMUX_H */
