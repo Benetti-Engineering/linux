@@ -25,6 +25,7 @@ properties:
           - enum:
               - rockchip,rk3576-mipi-csi2
               - rockchip,rk3588-mipi-csi2
+              - rockchip,rv1126b-mipi-csi2
           - const: rockchip,rk3568-mipi-csi2
 
   reg:
@@ -104,7 +105,6 @@ required:
   - clocks
   - phys
   - ports
-  - power-domains
 
 additionalProperties: false
 
@@ -120,12 +120,41 @@ allOf:
           minItems: 2
         interrupt-names:
           minItems: 2
+      required:
+        - resets
+
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: rockchip,rv1126b-mipi-csi2
+    then:
+      properties:
+        clocks:
+          minItems: 2
+        clock-names:
+          minItems: 2
+        power-domains: false
+    else:
+      required:
+        - power-domains
+
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: rockchip,rk3568-mipi-csi2
+      not:
+        properties:
+          compatible:
+            contains:
+              const: rockchip,rv1126b-mipi-csi2
+    then:
+      properties:
         clocks:
           maxItems: 1
         clock-names:
           maxItems: 1
-      required:
-        - resets
 
   - if:
       properties:
