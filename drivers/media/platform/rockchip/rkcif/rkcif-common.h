@@ -14,6 +14,7 @@
 #include <linux/clk.h>
 #include <linux/mutex.h>
 #include <linux/regmap.h>
+#include <linux/spinlock.h>
 
 #include <media/media-device.h>
 #include <media/media-entity.h>
@@ -205,6 +206,8 @@ struct rkcif_mipi_match_data {
 	unsigned int mipi_num;
 	unsigned int regs[RKCIF_MIPI_REGISTER_MAX];
 	unsigned int regs_id[RKCIF_ID_MAX][RKCIF_MIPI_ID_REGISTER_MAX];
+	void (*mipi_enable)(struct rkcif_interface *interface);
+	u32 (*mipi_ctrl)(struct rkcif_interface *interface);
 	u32 (*mipi_ctrl0)(struct rkcif_stream *stream,
 			  const struct rkcif_output_fmt *active_out_fmt);
 	u32 (*mipi_ctrl1)(struct rkcif_stream *stream,
@@ -241,6 +244,8 @@ struct rkcif_device {
 	struct regmap *grf;
 	struct reset_control *reset;
 	void __iomem *base_addr;
+	/* protects the registers shared by the interfaces */
+	spinlock_t lock;
 
 	struct rkcif_interface interfaces[RKCIF_IF_MAX];
 

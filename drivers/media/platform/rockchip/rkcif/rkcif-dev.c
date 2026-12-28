@@ -84,6 +84,19 @@ static const struct rkcif_match_data rk3588_vicap_match_data = {
 	.mipi = &rkcif_rk3588_vicap_mipi_match_data,
 };
 
+static const char *const rv1126b_vicap_clks[] = {
+	"aclk",
+	"hclk",
+	"dclk",
+	"iclk",
+};
+
+static const struct rkcif_match_data rv1126b_vicap_match_data = {
+	.clks = rv1126b_vicap_clks,
+	.clks_num = ARRAY_SIZE(rv1126b_vicap_clks),
+	.mipi = &rkcif_rv1126b_vicap_mipi_match_data,
+};
+
 static const struct of_device_id rkcif_plat_of_match[] = {
 	{
 		.compatible = "rockchip,px30-vip",
@@ -100,6 +113,10 @@ static const struct of_device_id rkcif_plat_of_match[] = {
 	{
 		.compatible = "rockchip,rk3588-vicap",
 		.data = &rk3588_vicap_match_data,
+	},
+	{
+		.compatible = "rockchip,rv1126b-vicap",
+		.data = &rv1126b_vicap_match_data,
 	},
 	{}
 };
@@ -198,6 +215,7 @@ static int rkcif_probe(struct platform_device *pdev)
 
 	dev_set_drvdata(dev, rkcif);
 	rkcif->dev = dev;
+	spin_lock_init(&rkcif->lock);
 
 	rkcif->base_addr = devm_platform_ioremap_resource(pdev, 0);
 	if (IS_ERR(rkcif->base_addr))

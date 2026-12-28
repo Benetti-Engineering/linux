@@ -7,7 +7,9 @@
  * Copyright (C) 2025 Collabora, Ltd.
  */
 
+#include <linux/cleanup.h>
 #include <linux/interrupt.h>
+#include <linux/spinlock.h>
 
 #include <media/mipi-csi2.h>
 #include <media/v4l2-common.h>
@@ -37,6 +39,12 @@
 #define RK3576_MIPI_CTRL0_CROP_EN     BIT(1)
 
 #define RK3576_MIPI_CTRL1_DT(dt)      ((dt) << 2)
+
+#define RV1126B_GLB_CTRL		      0x00
+#define RV1126B_GLB_CTRL_MIPI_WORK(n) BIT(20 + (n))
+#define RV1126B_MIPI_CTRL_HOST(n)     ((n) << 1)
+#define RV1126B_MIPI_CTRL0_DMA_ADAPT  BIT(22)
+#define RV1126B_MIPI_CTRL1_DT(dt)     ((dt) << 4)
 
 #define RK3588_MIPI_CTRL0_DMA_EN      BIT(28)
 #define RK3588_MIPI_CTRL0_HIGH_ALIGN  BIT(27)
@@ -760,6 +768,126 @@ const struct rkcif_mipi_match_data rkcif_rk3588_vicap_mipi_match_data = {
 	},
 };
 
+static u32
+rkcif_rv1126b_mipi_ctrl0(struct rkcif_stream *stream,
+			 const struct rkcif_output_fmt *active_out_fmt)
+{
+	return rkcif_rk3576_mipi_ctrl0(stream, active_out_fmt) |
+	       RV1126B_MIPI_CTRL0_DMA_ADAPT;
+}
+
+static u32
+rkcif_rv1126b_mipi_ctrl1(struct rkcif_stream *stream,
+			 const struct rkcif_output_fmt *active_out_fmt)
+{
+	return RV1126B_MIPI_CTRL1_DT(active_out_fmt->mipi.dt);
+}
+
+static u32 rkcif_rv1126b_mipi_ctrl(struct rkcif_interface *interface)
+{
+	/* each capture block takes its data from the CSI-2 host of its number */
+	return RV1126B_MIPI_CTRL_HOST(interface->index - RKCIF_MIPI_BASE) |
+	       RK3588_MIPI_CTRL_CAP_EN;
+}
+
+static void rkcif_rv1126b_mipi_enable(struct rkcif_interface *interface)
+{
+	struct rkcif_device *rkcif = interface->rkcif;
+	u32 val;
+
+	/* The bit is cleared by the reset done at runtime suspend. */
+	guard(spinlock_irqsave)(&rkcif->lock);
+	val = readl(rkcif->base_addr + RV1126B_GLB_CTRL);
+	val |= RV1126B_GLB_CTRL_MIPI_WORK(interface->index - RKCIF_MIPI_BASE);
+	writel(val, rkcif->base_addr + RV1126B_GLB_CTRL);
+}
+
+/* The registers of a block are those of the RK3576. */
+const struct rkcif_mipi_match_data rkcif_rv1126b_vicap_mipi_match_data = {
+	.mipi_num = 4,
+	.mipi_enable = rkcif_rv1126b_mipi_enable,
+	.mipi_ctrl = rkcif_rv1126b_mipi_ctrl,
+	.mipi_ctrl0 = rkcif_rv1126b_mipi_ctrl0,
+	.mipi_ctrl1 = rkcif_rv1126b_mipi_ctrl1,
+	.regs = {
+		[RKCIF_MIPI_CTRL] = 0x20,
+		[RKCIF_MIPI_INTEN] = 0x74,
+		[RKCIF_MIPI_INTSTAT] = 0x78,
+	},
+	.regs_id = {
+		[RKCIF_ID0] = {
+			[RKCIF_MIPI_CTRL0] = 0x00,
+			[RKCIF_MIPI_CTRL1] = 0x04,
+			[RKCIF_MIPI_FRAME0_ADDR_Y] = 0x24,
+			[RKCIF_MIPI_FRAME0_ADDR_UV] = 0x2c,
+			[RKCIF_MIPI_FRAME0_VLW_Y] = 0x34,
+			[RKCIF_MIPI_FRAME0_VLW_UV] = RKCIF_REGISTER_NOTSUPPORTED,
+			[RKCIF_MIPI_FRAME1_ADDR_Y] = 0x28,
+			[RKCIF_MIPI_FRAME1_ADDR_UV] = 0x30,
+			[RKCIF_MIPI_FRAME1_VLW_Y] = RKCIF_REGISTER_NOTSUPPORTED,
+			[RKCIF_MIPI_FRAME1_VLW_UV] = RKCIF_REGISTER_NOTSUPPORTED,
+			[RKCIF_MIPI_CROP_START] = 0x90,
+			[RKCIF_MIPI_SET_SIZE] = 0xa0,
+		},
+		[RKCIF_ID1] = {
+			[RKCIF_MIPI_CTRL0] = 0x08,
+			[RKCIF_MIPI_CTRL1] = 0x0c,
+			[RKCIF_MIPI_FRAME0_ADDR_Y] = 0x38,
+			[RKCIF_MIPI_FRAME0_ADDR_UV] = 0x40,
+			[RKCIF_MIPI_FRAME0_VLW_Y] = 0x48,
+			[RKCIF_MIPI_FRAME0_VLW_UV] = RKCIF_REGISTER_NOTSUPPORTED,
+			[RKCIF_MIPI_FRAME1_ADDR_Y] = 0x3c,
+			[RKCIF_MIPI_FRAME1_ADDR_UV] = 0x44,
+			[RKCIF_MIPI_FRAME1_VLW_Y] = RKCIF_REGISTER_NOTSUPPORTED,
+			[RKCIF_MIPI_FRAME1_VLW_UV] = RKCIF_REGISTER_NOTSUPPORTED,
+			[RKCIF_MIPI_CROP_START] = 0x94,
+			[RKCIF_MIPI_SET_SIZE] = 0xa4,
+		},
+		[RKCIF_ID2] = {
+			[RKCIF_MIPI_CTRL0] = 0x10,
+			[RKCIF_MIPI_CTRL1] = 0x14,
+			[RKCIF_MIPI_FRAME0_ADDR_Y] = 0x4c,
+			[RKCIF_MIPI_FRAME0_ADDR_UV] = 0x54,
+			[RKCIF_MIPI_FRAME0_VLW_Y] = 0x5c,
+			[RKCIF_MIPI_FRAME0_VLW_UV] = RKCIF_REGISTER_NOTSUPPORTED,
+			[RKCIF_MIPI_FRAME1_ADDR_Y] = 0x50,
+			[RKCIF_MIPI_FRAME1_ADDR_UV] = 0x58,
+			[RKCIF_MIPI_FRAME1_VLW_Y] = RKCIF_REGISTER_NOTSUPPORTED,
+			[RKCIF_MIPI_FRAME1_VLW_UV] = RKCIF_REGISTER_NOTSUPPORTED,
+			[RKCIF_MIPI_CROP_START] = 0x98,
+			[RKCIF_MIPI_SET_SIZE] = 0xa8,
+		},
+		[RKCIF_ID3] = {
+			[RKCIF_MIPI_CTRL0] = 0x18,
+			[RKCIF_MIPI_CTRL1] = 0x1c,
+			[RKCIF_MIPI_FRAME0_ADDR_Y] = 0x60,
+			[RKCIF_MIPI_FRAME0_ADDR_UV] = 0x68,
+			[RKCIF_MIPI_FRAME0_VLW_Y] = 0x70,
+			[RKCIF_MIPI_FRAME0_VLW_UV] = RKCIF_REGISTER_NOTSUPPORTED,
+			[RKCIF_MIPI_FRAME1_ADDR_Y] = 0x64,
+			[RKCIF_MIPI_FRAME1_ADDR_UV] = 0x6c,
+			[RKCIF_MIPI_FRAME1_VLW_Y] = RKCIF_REGISTER_NOTSUPPORTED,
+			[RKCIF_MIPI_FRAME1_VLW_UV] = RKCIF_REGISTER_NOTSUPPORTED,
+			[RKCIF_MIPI_CROP_START] = 0x9c,
+			[RKCIF_MIPI_SET_SIZE] = 0xac,
+		},
+	},
+	.blocks = {
+		{
+			.offset = 0x200,
+		},
+		{
+			.offset = 0x400,
+		},
+		{
+			.offset = 0x600,
+		},
+		{
+			.offset = 0x800,
+		},
+	},
+};
+
 static inline unsigned int rkcif_mipi_get_reg(struct rkcif_interface *interface,
 					      unsigned int index)
 {
@@ -870,7 +998,8 @@ static int rkcif_mipi_start_streaming(struct rkcif_stream *stream)
 	const struct rkcif_output_fmt *active_out_fmt;
 	const struct rkcif_mipi_match_data *match_data;
 	struct v4l2_subdev_state *state;
-	u32 ctrl0 = 0, ctrl1 = 0, int_temp = 0, int_mask = 0, vlw = 0;
+	u32 ctrl = RK3588_MIPI_CTRL_CAP_EN, ctrl0 = 0, ctrl1 = 0;
+	u32 int_temp = 0, int_mask = 0, vlw = 0;
 	u16 height, width;
 	int ret = -EINVAL;
 
@@ -886,6 +1015,12 @@ static int rkcif_mipi_start_streaming(struct rkcif_stream *stream)
 	vlw = stream->pix.plane_fmt[0].bytesperline;
 
 	match_data = stream->rkcif->match_data->mipi;
+	if (match_data->mipi_enable)
+		match_data->mipi_enable(interface);
+
+	if (match_data->mipi_ctrl)
+		ctrl = match_data->mipi_ctrl(interface);
+
 	if (match_data->mipi_ctrl0)
 		ctrl0 = match_data->mipi_ctrl0(stream, active_out_fmt);
 
@@ -920,7 +1055,7 @@ static int rkcif_mipi_start_streaming(struct rkcif_stream *stream)
 	 * set there by default anyway. While correct, this is not exactly
 	 * nice and shall be reworked during the next refactoring.
 	 */
-	rkcif_mipi_write(interface, RKCIF_MIPI_CTRL, RK3588_MIPI_CTRL_CAP_EN);
+	rkcif_mipi_write(interface, RKCIF_MIPI_CTRL, ctrl);
 
 	ret = 0;
 
