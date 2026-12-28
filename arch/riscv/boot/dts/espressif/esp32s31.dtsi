@@ -230,6 +230,31 @@
 		};
 
 		/*
+		 * AXI DMA: three channel pairs, laid out like the AHB DMA
+		 * ones. It serves the peripherals that move large amounts of
+		 * data, and LCD_CAM is on its request line 0.
+		 */
+		axi_dma: dma-controller@20348000 {
+			compatible = "esp,esp32s31-axi-dma";
+			reg = <0x20348000 0x1000>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_AXI_PDMA_IN_CH0..2, then ETS_AXI_PDMA_OUT_CH0..2 */
+			interrupts = <48 IRQ_TYPE_LEVEL_HIGH>,
+				     <49 IRQ_TYPE_LEVEL_HIGH>,
+				     <50 IRQ_TYPE_LEVEL_HIGH>,
+				     <51 IRQ_TYPE_LEVEL_HIGH>,
+				     <52 IRQ_TYPE_LEVEL_HIGH>,
+				     <53 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "in0", "in1", "in2",
+					  "out0", "out1", "out2";
+			clocks = <&clk ESP_S31_CLK_AXI_DMA>;
+			resets = <&rst ESP_S31_RST_AXI_DMA>;
+			dma-noncoherent;
+			#dma-cells = <1>;
+			status = "disabled";
+		};
+
+		/*
 		 * HP_SYS_CLKRST. Peripheral clock gates and resets that sit
 		 * outside the peripherals' own register windows.
 		 */
@@ -311,6 +336,16 @@
 			reg = <0x20589000 0x100>;
 		};
 
+		/*
+		 * HP_SYSTEM. System level controls, among them the low power
+		 * control of the memory inside LCD_CAM. The doorbells of the
+		 * ipi node above are four registers of this same block.
+		 */
+		hp_system: syscon@20586000 {
+			compatible = "esp,esp32s31-hp-system", "syscon";
+			reg = <0x20586000 0x400>;
+		};
+
 		i2c0: i2c@20385000 {
 			compatible = "esp,esp32s31-i2c";
 			reg = <0x20385000 0x1000>;
@@ -345,6 +380,33 @@
 			dma-names = "tx", "rx";
 			esp,clkrst = <&sysctl 0xe8>;
 			#sound-dai-cells = <0>;
+			status = "disabled";
+		};
+
+		/*
+		 * LCD_CAM, its LCD half driving an RGB panel. The module clock
+		 * runs from the 160 MHz PLL output, as it does with the vendor
+		 * SDK. A board has to give it the memory for the frame buffers
+		 * and the panel.
+		 */
+		lcd: display-controller@20396000 {
+			compatible = "esp,esp32s31-lcd-cam";
+			reg = <0x20396000 0x1000>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_LCD_CAM_INTR_SOURCE */
+			interrupts = <13 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ESP_S31_CLK_LCDCAM_BUS>,
+				 <&clk ESP_S31_CLK_LCDCAM>,
+				 <&clk ESP_S31_CLK_LCD>;
+			clock-names = "bus", "core", "lcd";
+			assigned-clocks = <&clk ESP_S31_CLK_LCD>;
+			assigned-clock-parents = <&clk ESP_S31_CLK_PLL_F160M>;
+			resets = <&rst ESP_S31_RST_LCDCAM>;
+			/* LCD_CAM request line */
+			dmas = <&axi_dma 0>;
+			dma-names = "tx";
+			dma-noncoherent;
+			esp,hp-system = <&hp_system>;
 			status = "disabled";
 		};
 
