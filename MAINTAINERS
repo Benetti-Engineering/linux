@@ -9307,6 +9307,12 @@ S:	Maintained
 F:	Documentation/devicetree/bindings/mmc/esp,esp32s31-dw-mshc.yaml
 F:	drivers/mmc/host/dw_mmc-esp32s31.c
 
+ESPRESSIF ESP32-S31 TRNG DRIVER
+M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
+L:	linux-crypto@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/rng/esp,esp32s31-trng.yaml
+
 ESPRESSIF PULSE COUNTER (PCNT) DRIVER
 M:	Mao Shengrong <maoshengrong@espressif.com>
 L:	linux-iio@vger.kernel.org
