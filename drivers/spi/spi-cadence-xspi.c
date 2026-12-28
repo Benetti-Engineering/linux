@@ -14,15 +14,18 @@
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
 #include <linux/property.h>
+#include <linux/reset.h>
 #include <linux/spi/spi.h>
 #include <linux/spi/spi-mem.h>
 #include <linux/bitfield.h>
+#include <linux/clk.h>
 #include <linux/limits.h>
 #include <linux/log2.h>
 #include <linux/bitrev.h>
 #include <linux/util_macros.h>
 
 #define CDNS_XSPI_MAGIC_NUM_VALUE	0x6522
+#define SL2610_XSPI_MAGIC_NUM_VALUE	0x6523
 #define CDNS_XSPI_MAX_BANKS		8
 #define CDNS_XSPI_NAME			"cadence-xspi"
 
@@ -247,6 +250,14 @@
 #define CDNS_XSPI_DLL_RST_N BIT(24)
 #define CDNS_XSPI_DLL_LOCK  BIT(0)
 
+/* Synaptics SL2610 PHY values, read data strobe from internal loopback */
+#define SL2610_XSPI_PHY_CTRL			0x00000000
+#define SL2610_XSPI_PHY_DQ_TIMING		0x80000101
+#define SL2610_XSPI_PHY_DQS_TIMING		0x00300404
+#define SL2610_XSPI_PHY_GATE_LPBK_CTRL		0x00180030
+#define SL2610_XSPI_PHY_DLL_MASTER_CTRL		0x00000013
+#define SL2610_XSPI_PHY_DLL_SLAVE_CTRL		0x00000f3f
+
 /* Marvell overlay registers - clock */
 #define MRVL_XSPI_CLK_CTRL_AUX_REG   0x2020
 #define MRVL_XSPI_CLK_ENABLE	     BIT(0)
@@ -304,8 +315,12 @@ enum cdns_xspi_stig_cmd_dir {
 	CDNS_XSPI_STIG_CMD_DIR_WRITE,
 };
 
+struct cdns_xspi_dev;
+
 struct cdns_xspi_driver_data {
 	bool mrvl_hw_overlay;
+	u16 magic_num;
+	bool (*configure_phy)(struct cdns_xspi_dev *cdns_xspi);
 	u32 dll_phy_ctrl;
 	u32 ctb_rfile_phy_ctrl;
 	u32 rfile_phy_tsel;
@@ -318,6 +333,7 @@ struct cdns_xspi_driver_data {
 
 static struct cdns_xspi_driver_data cdns_driver_data = {
 	.mrvl_hw_overlay = false,
+	.magic_num = CDNS_XSPI_MAGIC_NUM_VALUE,
 };
 
 struct cdns_xspi_dev {
@@ -329,6 +345,8 @@ struct cdns_xspi_dev {
 	void __iomem *auxbase;
 	void __iomem *sdmabase;
 	void __iomem *xferbase;
+
+	struct reset_control *resets;
 
 	int irq;
 	int cur_cs;
@@ -435,10 +453,10 @@ static int cdns_xspi_controller_init(struct cdns_xspi_dev *cdns_xspi)
 
 	ctrl_ver = readl(cdns_xspi->iobase + CDNS_XSPI_CTRL_VERSION_REG);
 	hw_magic_num = FIELD_GET(CDNS_XSPI_MAGIC_NUM, ctrl_ver);
-	if (hw_magic_num != CDNS_XSPI_MAGIC_NUM_VALUE) {
+	if (hw_magic_num != cdns_xspi->driver_data->magic_num) {
 		dev_err(cdns_xspi->dev,
 			"Incorrect XSPI magic number: %x, expected: %x\n",
-			hw_magic_num, CDNS_XSPI_MAGIC_NUM_VALUE);
+			hw_magic_num, cdns_xspi->driver_data->magic_num);
 		return -EIO;
 	}
 
@@ -769,9 +787,67 @@ static void cdns_xspi_print_phy_config(struct cdns_xspi_dev *cdns_xspi)
 		 readl(cdns_xspi->auxbase + CDNS_XSPI_CCP_PHY_DLL_SLAVE_CTRL));
 }
 
+static void cdns_xspi_reset_dll(struct cdns_xspi_dev *cdns_xspi)
+{
+	u32 dll_cntrl = readl(cdns_xspi->iobase +
+			      CDNS_XSPI_RF_MINICTRL_REGS_DLL_PHY_CTRL);
+
+	/* Reset DLL */
+	dll_cntrl |= CDNS_XSPI_DLL_RST_N;
+	writel(dll_cntrl, cdns_xspi->iobase +
+			  CDNS_XSPI_RF_MINICTRL_REGS_DLL_PHY_CTRL);
+}
+
+static bool cdns_xspi_is_dll_locked(struct cdns_xspi_dev *cdns_xspi)
+{
+	u32 dll_lock;
+
+	return !readl_relaxed_poll_timeout(cdns_xspi->iobase +
+		CDNS_XSPI_INTR_STATUS_REG,
+		dll_lock, ((dll_lock & CDNS_XSPI_DLL_LOCK) == 1), 10, 10000);
+}
+
+static bool sl2610_xspi_configure_phy(struct cdns_xspi_dev *cdns_xspi)
+{
+	u32 dll_cntrl;
+
+	writel(SL2610_XSPI_PHY_CTRL,
+	       cdns_xspi->auxbase + CDNS_XSPI_PHY_CTB_RFILE_PHY_CTRL);
+	udelay(10);
+
+	/* Hold the DLL in reset while the PHY is set up */
+	dll_cntrl = readl(cdns_xspi->iobase +
+			  CDNS_XSPI_RF_MINICTRL_REGS_DLL_PHY_CTRL);
+	dll_cntrl &= ~CDNS_XSPI_DLL_RST_N;
+	writel(dll_cntrl, cdns_xspi->iobase +
+			  CDNS_XSPI_RF_MINICTRL_REGS_DLL_PHY_CTRL);
+
+	writel(SL2610_XSPI_PHY_DQ_TIMING,
+	       cdns_xspi->auxbase + CDNS_XSPI_PHY_DATASLICE_RFILE_PHY_DQ_TIMING);
+	writel(SL2610_XSPI_PHY_DQS_TIMING,
+	       cdns_xspi->auxbase + CDNS_XSPI_PHY_DATASLICE_RFILE_PHY_DQS_TIMING);
+	writel(SL2610_XSPI_PHY_GATE_LPBK_CTRL,
+	       cdns_xspi->auxbase + CDNS_XSPI_PHY_DATASLICE_RFILE_PHY_GATE_LPBK_CTRL);
+	writel(SL2610_XSPI_PHY_DLL_MASTER_CTRL,
+	       cdns_xspi->auxbase + CDNS_XSPI_PHY_DATASLICE_RFILE_PHY_DLL_MASTER_CTRL);
+	writel(SL2610_XSPI_PHY_DLL_SLAVE_CTRL,
+	       cdns_xspi->auxbase + CDNS_XSPI_PHY_DATASLICE_RFILE_PHY_DLL_SLAVE_CTRL);
+
+	cdns_xspi_reset_dll(cdns_xspi);
+
+	return cdns_xspi_is_dll_locked(cdns_xspi);
+}
+
+static struct cdns_xspi_driver_data sl2610_driver_data = {
+	.mrvl_hw_overlay = false,
+	.magic_num = SL2610_XSPI_MAGIC_NUM_VALUE,
+	.configure_phy = sl2610_xspi_configure_phy,
+};
+
 #ifdef CONFIG_64BIT
 static struct cdns_xspi_driver_data marvell_driver_data = {
 	.mrvl_hw_overlay = true,
+	.magic_num = CDNS_XSPI_MAGIC_NUM_VALUE,
 	.dll_phy_ctrl = MARVELL_REGS_DLL_PHY_CTRL,
 	.ctb_rfile_phy_ctrl = MARVELL_CTB_RFILE_PHY_CTRL,
 	.rfile_phy_tsel = MARVELL_RFILE_PHY_TSEL,
@@ -798,26 +874,6 @@ static const int cdns_mrvl_xspi_clk_div_list[] = {
 	64,	//0xC = Divide by 64.  SPI clock is 12.5 MHz.
 	128	//0xD = Divide by 128. SPI clock is 6.25 MHz.
 };
-
-static void cdns_xspi_reset_dll(struct cdns_xspi_dev *cdns_xspi)
-{
-	u32 dll_cntrl = readl(cdns_xspi->iobase +
-			      CDNS_XSPI_RF_MINICTRL_REGS_DLL_PHY_CTRL);
-
-	/* Reset DLL */
-	dll_cntrl |= CDNS_XSPI_DLL_RST_N;
-	writel(dll_cntrl, cdns_xspi->iobase +
-			  CDNS_XSPI_RF_MINICTRL_REGS_DLL_PHY_CTRL);
-}
-
-static bool cdns_xspi_is_dll_locked(struct cdns_xspi_dev *cdns_xspi)
-{
-	u32 dll_lock;
-
-	return !readl_relaxed_poll_timeout(cdns_xspi->iobase +
-		CDNS_XSPI_INTR_STATUS_REG,
-		dll_lock, ((dll_lock & CDNS_XSPI_DLL_LOCK) == 1), 10, 10000);
-}
 
 /* Static configuration of PHY */
 static bool cdns_xspi_configure_phy(struct cdns_xspi_dev *cdns_xspi)
@@ -1214,6 +1270,7 @@ static int cdns_xspi_probe(struct platform_device *pdev)
 	struct device *dev = &pdev->dev;
 	struct spi_controller *host = NULL;
 	struct cdns_xspi_dev *cdns_xspi = NULL;
+	struct clk_bulk_data *clks;
 	struct resource *res;
 	int ret;
 
@@ -1300,6 +1357,21 @@ static int cdns_xspi_probe(struct platform_device *pdev)
 	}
 #endif
 
+	ret = devm_clk_bulk_get_all_enabled(dev, &clks);
+	if (ret < 0)
+		return dev_err_probe(dev, ret, "Failed to enable clocks\n");
+
+	cdns_xspi->resets = devm_reset_control_array_get_optional_exclusive(dev);
+	if (IS_ERR(cdns_xspi->resets))
+		return dev_err_probe(dev, PTR_ERR(cdns_xspi->resets),
+				     "Failed to get resets\n");
+
+	if (cdns_xspi->resets) {
+		reset_control_assert(cdns_xspi->resets);
+		udelay(10);
+		reset_control_deassert(cdns_xspi->resets);
+	}
+
 	cdns_xspi->irq = platform_get_irq(pdev, 0);
 	if (cdns_xspi->irq < 0)
 		return -ENXIO;
@@ -1317,6 +1389,10 @@ static int cdns_xspi_probe(struct platform_device *pdev)
 		cdns_xspi_configure_phy(cdns_xspi);
 	}
 #endif
+
+	if (cdns_xspi->driver_data->configure_phy &&
+	    !cdns_xspi->driver_data->configure_phy(cdns_xspi))
+		dev_warn(dev, "PHY DLL did not lock\n");
 
 	cdns_xspi_print_phy_config(cdns_xspi);
 
@@ -1357,6 +1433,10 @@ static int cdns_xspi_resume(struct device *dev)
 	}
 #endif
 
+	if (cdns_xspi->driver_data->configure_phy &&
+	    !cdns_xspi->driver_data->configure_phy(cdns_xspi))
+		dev_warn(dev, "PHY DLL did not lock\n");
+
 	cdns_xspi->set_interrupts_handler(cdns_xspi, false);
 
 	return spi_controller_resume(cdns_xspi->host);
@@ -1369,6 +1449,10 @@ static const struct of_device_id cdns_xspi_of_match[] = {
 	{
 		.compatible = "cdns,xspi-nor",
 		.data = &cdns_driver_data,
+	},
+	{
+		.compatible = "syna,sl2610-xspi",
+		.data = &sl2610_driver_data,
 	},
 #ifdef CONFIG_64BIT
 	{
