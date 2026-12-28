@@ -818,6 +818,92 @@
 			status = "disabled";
 		};
 
+		csi0: csi@21c00000 {
+			compatible = "rockchip,rv1126b-mipi-csi2",
+				     "rockchip,rk3568-mipi-csi2";
+			reg = <0x0 0x21c00000 0x0 0x10000>;
+			interrupts = <GIC_SPI 145 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 146 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "err1", "err2";
+			clocks = <&cru PCLK_CSI2HOST0>, <&cru DCLK_CSI2HOST0>;
+			clock-names = "per", "pixel";
+			phys = <&csi_dphy0>;
+			resets = <&cru SRST_P_CSI2HOST0>;
+			status = "disabled";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				csi0_in: port@0 {
+					reg = <0>;
+				};
+
+				csi0_out: port@1 {
+					reg = <1>;
+
+					csi0_output: endpoint {
+						remote-endpoint = <&vicap_mipi0_input>;
+					};
+				};
+			};
+		};
+
+		csi1: csi@21c10000 {
+			compatible = "rockchip,rv1126b-mipi-csi2",
+				     "rockchip,rk3568-mipi-csi2";
+			reg = <0x0 0x21c10000 0x0 0x10000>;
+			interrupts = <GIC_SPI 147 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 148 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "err1", "err2";
+			clocks = <&cru PCLK_CSI2HOST1>, <&cru DCLK_CSI2HOST1>;
+			clock-names = "per", "pixel";
+			phys = <&csi_dphy1>;
+			resets = <&cru SRST_P_CSI2HOST1>;
+			status = "disabled";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				csi1_in: port@0 {
+					reg = <0>;
+				};
+
+				csi1_out: port@1 {
+					reg = <1>;
+
+					csi1_output: endpoint {
+						remote-endpoint = <&vicap_mipi1_input>;
+					};
+				};
+			};
+		};
+
+		csi_dphy0: phy@21c40000 {
+			compatible = "rockchip,rv1126b-csi-dphy";
+			reg = <0x0 0x21c40000 0x0 0x10000>;
+			clocks = <&cru PCLK_CSIPHY0>;
+			clock-names = "pclk";
+			resets = <&cru SRST_P_CSIPHY0>;
+			reset-names = "apb";
+			rockchip,grf = <&grf>;
+			#phy-cells = <0>;
+			status = "disabled";
+		};
+
+		csi_dphy1: phy@21c50000 {
+			compatible = "rockchip,rv1126b-csi-dphy";
+			reg = <0x0 0x21c50000 0x0 0x10000>;
+			clocks = <&cru PCLK_CSIPHY1>;
+			clock-names = "pclk";
+			resets = <&cru SRST_P_CSIPHY1>;
+			reset-names = "apb";
+			rockchip,grf = <&grf>;
+			#phy-cells = <0>;
+			status = "disabled";
+		};
+
 		gmac: ethernet@21c70000 {
 			compatible = "rockchip,rv1126b-gmac", "snps,dwmac-4.20a";
 			reg = <0x0 0x21c70000 0x0 0x10000>;
@@ -885,6 +971,52 @@
 			resets = <&cru SRST_P_SARADC2>;
 			reset-names = "saradc-apb";
 			#io-channel-cells = <1>;
+			status = "disabled";
+		};
+
+		vicap: video-capture@21d10000 {
+			compatible = "rockchip,rv1126b-vicap";
+			reg = <0x0 0x21d10000 0x0 0xf00>;
+			interrupts = <GIC_SPI 153 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru ACLK_VICAP>, <&cru HCLK_VICAP>,
+				 <&cru DCLK_VICAP>, <&cru ISP0CLK_VICAP>;
+			clock-names = "aclk", "hclk", "dclk", "iclk";
+			iommus = <&vicap_mmu>;
+			resets = <&cru SRST_A_VICAP>, <&cru SRST_H_VICAP>,
+				 <&cru SRST_D_VICAP>, <&cru SRST_ISP0_VICAP>;
+			reset-names = "arst", "hrst", "drst", "irst";
+			status = "disabled";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				vicap_mipi0: port@1 {
+					reg = <1>;
+
+					vicap_mipi0_input: endpoint {
+						remote-endpoint = <&csi0_output>;
+					};
+				};
+
+				vicap_mipi1: port@2 {
+					reg = <2>;
+
+					vicap_mipi1_input: endpoint {
+						remote-endpoint = <&csi1_output>;
+					};
+				};
+			};
+		};
+
+		vicap_mmu: iommu@21d10f00 {
+			compatible = "rockchip,rv1126b-iommu", "rockchip,rk3568-iommu";
+			reg = <0x0 0x21d10f00 0x0 0x100>;
+			interrupts = <GIC_SPI 155 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru ACLK_VICAP>, <&cru HCLK_VICAP>;
+			clock-names = "aclk", "iface";
+			#iommu-cells = <0>;
+			rockchip,disable-mmu-reset;
 			status = "disabled";
 		};
 
