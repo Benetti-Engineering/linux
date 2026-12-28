@@ -1110,6 +1110,8 @@ static int axp20x_power_probe(struct platform_device *pdev)
 	psy_cfg.fwnode = dev_fwnode(&pdev->dev);
 
 	axp20x_batt->data = (struct axp_data *)of_device_get_match_data(dev);
+	if (!axp20x_batt->data)
+		return -ENODEV;
 
 	ret = axp20x_batt->data->cfg_iio_chan(pdev, axp20x_batt);
 	if (ret)
