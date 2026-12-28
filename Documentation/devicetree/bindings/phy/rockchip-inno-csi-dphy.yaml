@@ -23,6 +23,7 @@ properties:
       - rockchip,rk3568-csi-dphy
       - rockchip,rk3576-csi-dphy
       - rockchip,rk3588-csi-dphy
+      - rockchip,rv1126b-csi-dphy
 
   reg:
     maxItems: 1
@@ -101,6 +102,7 @@ allOf:
               - rockchip,rk3368-csi-dphy
               - rockchip,rk3568-csi-dphy
               - rockchip,rk3576-csi-dphy
+              - rockchip,rv1126b-csi-dphy
     then:
       properties:
         resets:
