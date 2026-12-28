@@ -465,6 +465,8 @@ static int axp20x_pctl_probe(struct platform_device *pdev)
 	pctl->chip.direction_output	= axp20x_gpio_output;
 
 	pctl->desc = of_device_get_match_data(dev);
+	if (!pctl->desc)
+		return -ENODEV;
 
 	pctl->chip.ngpio		= pctl->desc->npins;
 
