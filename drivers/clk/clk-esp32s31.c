@@ -21,6 +21,7 @@
 #include <dt-bindings/clock/esp32s31.h>
 
 /* Peripheral control registers in HP_SYS_CLKRST */
+#define ESP32S31_HP_CLKRST_AXI_PDMA_CTRL0	0x078
 #define ESP32S31_HP_CLKRST_AHB_PDMA_CTRL0	0x07c
 #define ESP32S31_HP_CLKRST_EMAC_CTRL0	0x0c8
 #define ESP32S31_HP_CLKRST_I2C0_CTRL0	0x0dc
@@ -28,6 +29,9 @@
 #define ESP32S31_HP_CLKRST_I2S0_CTRL0	0x0e4
 #define ESP32S31_HP_CLKRST_I2S1_CTRL0	0x0f8
 #define ESP32S31_HP_CLKRST_IOMUX_CTRL0	0x15c
+#define ESP32S31_HP_CLKRST_LCDCAM_CTRL0	0x14c
+#define ESP32S31_HP_CLKRST_LCDCAM_LCD_CTRL0	0x150
+#define ESP32S31_HP_CLKRST_LCDCAM_LCDCAM_CTRL0	0x154
 #define ESP32S31_HP_CLKRST_PCNT_CTRL0	0x138
 #define ESP32S31_HP_CLKRST_SDIO_HOST_CTRL0	0x0c0
 
@@ -65,8 +69,9 @@
 
 /* Nominal uncalibrated rate from SOC_CLK_RC_FAST_FREQ_APPROX. */
 #define ESP32S31_RC_FAST_RATE			17500000
-/* Firmware-owned fixed-frequency output derived from BBPLL. */
+/* Firmware-owned fixed-frequency outputs derived from BBPLL. */
 #define ESP32S31_PLL_F240M_RATE			240000000
+#define ESP32S31_PLL_F160M_RATE			160000000
 
 /*
  * Field layout shared by the IO_MUX and both I2C control registers, and named
@@ -110,8 +115,23 @@
  */
 #define ESP32S31_I2S_APB_CLK_EN			BIT(0)
 
-/* HP_SYS_CLKRST AHB_PDMA_CTRL0 */
+/* HP_SYS_CLKRST AHB_PDMA_CTRL0 and AXI_PDMA_CTRL0 */
 #define ESP32S31_AHB_PDMA_SYS_CLK_EN		BIT(0)
+#define ESP32S31_AXI_PDMA_SYS_CLK_EN		BIT(0)
+
+/* HP_SYS_CLKRST LCDCAM_CTRL0 */
+#define ESP32S31_LCDCAM_APB_CLK_EN		BIT(0)
+#define ESP32S31_LCDCAM_SYS_CLK_EN		BIT(2)
+
+/*
+ * HP_SYS_CLKRST LCDCAM_LCD_CTRL0 and LCDCAM_LCDCAM_CTRL0, which share their
+ * layout. The divider field holds div - 1 and the two fields after it a
+ * fraction, which is kept at zero.
+ */
+#define ESP32S31_LCDCAM_CLK_SRC_SEL		GENMASK(1, 0)
+#define ESP32S31_LCDCAM_CLK_EN			BIT(2)
+#define ESP32S31_LCDCAM_CLK_DIV_NUM		GENMASK(10, 3)
+#define ESP32S31_LCDCAM_CLK_DIV_FRAC		GENMASK(26, 11)
 
 /* HP_SYS_CLKRST USB_OTGHS_CTRL0 */
 #define ESP32S31_HP_CLKRST_USB_OTGHS_CTRL0	0x0ac
@@ -428,6 +448,7 @@ static const struct clk_ops esp_clk_ops_mux_gate_div = {
  */
 static const char * const esp32s31_i2c_parents[] = { "xtal", "fosc" };
 static const char * const esp32s31_adc_parents[] = { "fosc", "xtal" };
+static const char * const esp32s31_lcd_parents[] = { "xtal", "pll_f160m" };
 static const char * const esp32s31_emac_sys_parents[] = { "xtal" };
 static const char * const esp32s31_emac_ref_parents[] = { "mpll" };
 static const char * const esp32s31_emac_ptp_parents[] = { "xtal" };
@@ -450,6 +471,12 @@ static const u16 esp32s31_i2c_parent_ids[] = {
 static const u16 esp32s31_adc_parent_ids[] = {
 	ESP_S31_CLK_RC_FAST,
 	ESP32S31_CLK_PARENT_FW,
+};
+
+/* The third source, the audio PLL, is not modelled. */
+static const u16 esp32s31_lcd_parent_ids[] = {
+	ESP32S31_CLK_PARENT_FW,
+	ESP_S31_CLK_PLL_F160M,
 };
 
 /* Indexed by clock ID: the IDs of the root clocks are holes, without a name. */
@@ -601,6 +628,39 @@ static const struct esp_clk_desc esp32s31_clk_descs[] = {
 		.reg = ESP32S31_HP_CLKRST_AHB_PDMA_CTRL0,
 		.gate = ESP32S31_AHB_PDMA_SYS_CLK_EN,
 	},
+	[ESP_S31_CLK_AXI_DMA] = {
+		.name = "axi_dma",
+		.reg = ESP32S31_HP_CLKRST_AXI_PDMA_CTRL0,
+		.gate = ESP32S31_AXI_PDMA_SYS_CLK_EN,
+	},
+	[ESP_S31_CLK_LCDCAM_BUS] = {
+		.name = "lcdcam_bus",
+		.reg = ESP32S31_HP_CLKRST_LCDCAM_CTRL0,
+		.gate = ESP32S31_LCDCAM_APB_CLK_EN |
+			ESP32S31_LCDCAM_SYS_CLK_EN,
+		.parent_ids = esp32s31_apb_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_apb_parent_ids),
+	},
+	/*
+	 * Gate only. The register's source select and divider are left at their
+	 * reset values and not modelled, since nothing needs this clock's rate.
+	 */
+	[ESP_S31_CLK_LCDCAM] = {
+		.name = "lcdcam",
+		.reg = ESP32S31_HP_CLKRST_LCDCAM_LCDCAM_CTRL0,
+		.gate = ESP32S31_LCDCAM_CLK_EN,
+	},
+	[ESP_S31_CLK_LCD] = {
+		.name = "lcd",
+		.reg = ESP32S31_HP_CLKRST_LCDCAM_LCD_CTRL0,
+		.gate = ESP32S31_LCDCAM_CLK_EN,
+		.div = ESP32S31_LCDCAM_CLK_DIV_NUM,
+		.frac = ESP32S31_LCDCAM_CLK_DIV_FRAC,
+		.mux = ESP32S31_LCDCAM_CLK_SRC_SEL,
+		.parents = esp32s31_lcd_parents,
+		.parent_ids = esp32s31_lcd_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_lcd_parents),
+	},
 };
 
 static const struct clk_ops *esp_clk_pick_ops(const struct esp_clk_desc *desc)
@@ -718,6 +778,13 @@ static int esp_clk_register_roots(struct device *dev,
 		return dev_err_probe(dev, PTR_ERR(hw),
 				     "failed to register pll_f240m\n");
 	clk_data->hws[ESP_S31_CLK_PLL_F240M] = hw;
+
+	hw = devm_clk_hw_register_fixed_rate(dev, "pll_f160m", NULL, 0,
+					     ESP32S31_PLL_F160M_RATE);
+	if (IS_ERR(hw))
+		return dev_err_probe(dev, PTR_ERR(hw),
+				     "failed to register pll_f160m\n");
+	clk_data->hws[ESP_S31_CLK_PLL_F160M] = hw;
 
 	ret = esp_clk_register_root(dev, clk_data, hp_sys_clkrst,
 				    lp_aon_clkrst, ESP_S31_CLK_HP_ROOT,

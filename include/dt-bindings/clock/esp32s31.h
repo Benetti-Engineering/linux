@@ -62,7 +62,17 @@
 #define ESP_S31_CLK_I2S1_APB	24
 /* AHB DMA system clock (HP_SYS_CLKRST AHB_PDMA_CTRL0) */
 #define ESP_S31_CLK_AHB_DMA	25
+/* AXI DMA system clock (HP_SYS_CLKRST AXI_PDMA_CTRL0) */
+#define ESP_S31_CLK_AXI_DMA	26
+/* Fixed 160 MHz output derived from BBPLL */
+#define ESP_S31_CLK_PLL_F160M	27
+/* LCD_CAM APB and system clocks (HP_SYS_CLKRST LCDCAM_CTRL0) */
+#define ESP_S31_CLK_LCDCAM_BUS	28
+/* LCD_CAM core clock, shared by the LCD and the camera (HP_SYS_CLKRST LCDCAM_LCDCAM_CTRL0) */
+#define ESP_S31_CLK_LCDCAM	29
+/* LCD module clock, source mux, gate and divider (HP_SYS_CLKRST LCDCAM_LCD_CTRL0) */
+#define ESP_S31_CLK_LCD		30
 
-#define ESP_S31_CLK_NUM		26
+#define ESP_S31_CLK_NUM		31
 
 #endif /* ESP32S31_CLOCK_H */
