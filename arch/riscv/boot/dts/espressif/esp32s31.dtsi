@@ -465,6 +465,17 @@
 			status = "disabled";
 		};
 
+		/* TRNG, in the low-power domain */
+		rng: rng@20814000 {
+			compatible = "esp,esp32s31-trng";
+			reg = <0x20814000 0x100>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_LP_TRNG_INTR_SOURCE */
+			interrupts = <154 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ESP_S31_CLK_RNG>;
+			resets = <&rst ESP_S31_RST_RNG>;
+		};
+
 		/*
 		 * SAR ADC1 on GPIO42-49. A board enabling it has to mux the
 		 * pads it measures to ESP_FUNC_S31_ANALOG_ID, with the input
