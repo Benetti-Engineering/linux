@@ -41,6 +41,8 @@
 
 /* Peripheral control registers in LP_PERI_CLKRST */
 #define ESP32S31_LP_PERI_CLKRST_ADC_CTRL	0x020
+#define ESP32S31_LP_PERI_CLKRST_TSENS_CTRL	0x030
+#define ESP32S31_LP_PERI_CLKRST_RNG_CTRL	0x03c
 
 /* CPU clock tree registers in HP_SYS_CLKRST */
 #define ESP32S31_HP_CLKRST_SOC_CLK_SEL		0x000
@@ -59,6 +61,12 @@
 #define ESP32S31_APB_DIV_NUMERATOR		GENMASK(10, 8)
 #define ESP32S31_APB_DIV_DENOMINATOR		GENMASK(13, 11)
 
+/* Low-power root clock selects in LP_AON_CLKRST */
+#define ESP32S31_LP_CLKRST_ROOT_CLK_CONF	0x000
+#define ESP32S31_LP_SLOW_CLK_SEL		GENMASK(25, 23)
+#define ESP32S31_LP_SLOW_CLK_SEL_RC_SLOW	0
+#define ESP32S31_LP_SLOW_CLK_SEL_XTAL32K	1
+
 /* CPLL divider register in LP_AON_CLKRST */
 #define ESP32S31_LP_CLKRST_CPLL_DIV_CFG		0x04c
 #define ESP32S31_CPLL_DIV_REF			GENMASK(3, 0)
@@ -69,6 +77,9 @@
 
 /* Nominal uncalibrated rate from SOC_CLK_RC_FAST_FREQ_APPROX. */
 #define ESP32S31_RC_FAST_RATE			17500000
+/* Nominal uncalibrated rate from SOC_CLK_RC_SLOW_FREQ_APPROX. */
+#define ESP32S31_RC_SLOW_RATE			136000
+#define ESP32S31_XTAL32K_RATE			32768
 /* Firmware-owned fixed-frequency outputs derived from BBPLL. */
 #define ESP32S31_PLL_F240M_RATE			240000000
 #define ESP32S31_PLL_F160M_RATE			160000000
@@ -107,6 +118,9 @@
 #define ESP32S31_LP_ADC_DIV_NUM			GENMASK(7, 0)
 #define ESP32S31_LP_ADC_CLK_SEL			GENMASK(29, 28)
 #define ESP32S31_LP_ADC_CLK_EN			BIT(30)
+/* LP_PERI_CLKRST TSENS_CTRL and RNG_CTRL, which only have a gate */
+#define ESP32S31_LP_TSENS_CLK_EN		BIT(30)
+#define ESP32S31_LP_RNG_CLK_EN			BIT(30)
 /*
  * HP_SYS_CLKRST I2Sn_CTRL0. Only the bus gate is a clock of this provider: the
  * RX and TX module clocks have a fractional divider that must be programmed in
@@ -193,6 +207,7 @@ enum esp_root_clk_type {
 	ESP32S31_ROOT_CPU,
 	ESP32S31_ROOT_SYS,
 	ESP32S31_ROOT_APB,
+	ESP32S31_ROOT_LP_SLOW,
 };
 
 struct esp_root_clk {
@@ -300,6 +315,26 @@ static unsigned long esp_root_clk_recalc_rate(struct clk_hw *hw,
 						ESP32S31_APB_DIV_NUMERATOR,
 						ESP32S31_APB_DIV_DENOMINATOR);
 		break;
+
+	/*
+	 * The source is chosen by firmware and has no parent here: RC_SLOW is
+	 * an uncalibrated internal oscillator and the 32 kHz crystal is not
+	 * described. The third select, an external clock on a pad, has no
+	 * known rate.
+	 */
+	case ESP32S31_ROOT_LP_SLOW:
+		if (regmap_read(root_clk->lp_aon_clkrst,
+				ESP32S31_LP_CLKRST_ROOT_CLK_CONF, &val))
+			return 0;
+
+		switch (esp_clk_field_get(val, ESP32S31_LP_SLOW_CLK_SEL)) {
+		case ESP32S31_LP_SLOW_CLK_SEL_RC_SLOW:
+			return ESP32S31_RC_SLOW_RATE;
+		case ESP32S31_LP_SLOW_CLK_SEL_XTAL32K:
+			return ESP32S31_XTAL32K_RATE;
+		default:
+			return 0;
+		}
 
 	default:
 		WARN_ON_ONCE(1);
@@ -608,6 +643,19 @@ static const struct esp_clk_desc esp32s31_clk_descs[] = {
 		.parent_ids = esp32s31_adc_parent_ids,
 		.num_parents = ARRAY_SIZE(esp32s31_adc_parents),
 	},
+	/* Parents not modelled: the gates are all the two drivers need. */
+	[ESP_S31_CLK_RNG] = {
+		.name = "rng",
+		.map_idx = ESP32S31_CLK_MAP_LP_PERI_CLKRST,
+		.reg = ESP32S31_LP_PERI_CLKRST_RNG_CTRL,
+		.gate = ESP32S31_LP_RNG_CLK_EN,
+	},
+	[ESP_S31_CLK_TSENS] = {
+		.name = "tsens",
+		.map_idx = ESP32S31_CLK_MAP_LP_PERI_CLKRST,
+		.reg = ESP32S31_LP_PERI_CLKRST_TSENS_CTRL,
+		.gate = ESP32S31_LP_TSENS_CLK_EN,
+	},
 	[ESP_S31_CLK_I2S0_APB] = {
 		.name = "i2s0_apb",
 		.reg = ESP32S31_HP_CLKRST_I2S0_CTRL0,
@@ -807,10 +855,17 @@ static int esp_clk_register_roots(struct device *dev,
 	if (ret)
 		return ret;
 
+	ret = esp_clk_register_root(dev, clk_data, hp_sys_clkrst,
+				    lp_aon_clkrst, ESP_S31_CLK_APB, "apb",
+				    ESP32S31_ROOT_APB, sys_parent, NULL,
+				    ARRAY_SIZE(sys_parent));
+	if (ret)
+		return ret;
+
 	return esp_clk_register_root(dev, clk_data, hp_sys_clkrst,
-				     lp_aon_clkrst, ESP_S31_CLK_APB, "apb",
-				     ESP32S31_ROOT_APB, sys_parent, NULL,
-				     ARRAY_SIZE(sys_parent));
+				     lp_aon_clkrst, ESP_S31_CLK_LP_SLOW,
+				     "lp_slow", ESP32S31_ROOT_LP_SLOW, NULL,
+				     NULL, 0);
 }
 
 static int esp_clk_probe(struct platform_device *pdev)
