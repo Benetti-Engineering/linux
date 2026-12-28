@@ -9312,6 +9312,7 @@ M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
 L:	linux-crypto@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/rng/esp,esp32s31-trng.yaml
+F:	drivers/char/hw_random/esp32s31-rng.c
 
 ESPRESSIF PULSE COUNTER (PCNT) DRIVER
 M:	Mao Shengrong <maoshengrong@espressif.com>
