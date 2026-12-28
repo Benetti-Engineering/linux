@@ -9313,6 +9313,7 @@ L:	linux-pm@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/mfd/esp,esp32s31-i2c-ana-mst.yaml
 F:	Documentation/devicetree/bindings/thermal/esp,esp32s31-tsens.yaml
+F:	drivers/thermal/esp32s31_thermal.c
 
 ESPRESSIF ESP32-S31 TRNG DRIVER
 M:	Giulio Benetti <giulio.benetti@benettiengineering.com>

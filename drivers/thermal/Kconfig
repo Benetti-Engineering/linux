@@ -505,6 +505,18 @@ config KHADAS_MCU_FAN_THERMAL
 	  If you say yes here you get support for the FAN controlled
 	  by the Microcontroller found on the Khadas VIM boards.
 
+config ESP32S31_THERMAL
+	tristate "Espressif ESP32-S31 temperature sensor"
+	depends on ARCH_ESPRESSIF || COMPILE_TEST
+	depends on HAS_IOMEM && OF
+	select MFD_SYSCON
+	help
+	  Say Y here to support the temperature sensor on the die of the
+	  Espressif ESP32-S31 SoC. Readings are not calibrated.
+
+	  To compile this driver as a module, choose M here: the module will
+	  be called esp32s31_thermal.
+
 config LOONGSON2_THERMAL
 	tristate "Loongson-2 SoC series thermal driver"
 	depends on LOONGARCH || COMPILE_TEST
