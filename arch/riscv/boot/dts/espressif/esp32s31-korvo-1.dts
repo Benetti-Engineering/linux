@@ -105,6 +105,68 @@
 		};
 	};
 
+	/*
+	 * LCD subboard ESP32-S3-LCD-EV-Board-SUB3: a 4.3" 800x480 panel with
+	 * an ST7262 driver, which takes plain RGB and needs no setup, on 16 of
+	 * its data lines. The timings are the ones of the vendor BSP, which
+	 * also drives LCD_CS (GPIO38) high to turn the display on; the sync
+	 * polarities are the defaults of the vendor SDK. The backlight is
+	 * always on.
+	 */
+	panel {
+		compatible = "esp,esp32-s3-lcd-ev-board-sub3", "panel-dpi";
+		power-supply = <&vcc_3v3>;
+		enable-gpios = <&gpio 38 GPIO_ACTIVE_HIGH>;
+		width-mm = <95>;
+		height-mm = <54>;
+
+		panel-timing {
+			clock-frequency = <18000000>;
+			hactive = <800>;
+			vactive = <480>;
+			hfront-porch = <48>;
+			hback-porch = <40>;
+			hsync-len = <40>;
+			vfront-porch = <13>;
+			vback-porch = <32>;
+			vsync-len = <23>;
+			hsync-active = <0>;
+			vsync-active = <0>;
+			de-active = <1>;
+			/* The panel samples on the falling edge. */
+			pixelclk-active = <1>;
+		};
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&lcd_out>;
+			};
+		};
+	};
+
+	reserved-memory {
+		/*
+		 * The frame buffers of the LCD, in the external RAM: two of
+		 * 800x480 at 16 bits per pixel, each rounded up to 1 MiB by
+		 * the allocator. Kept below the top of the RAM, which the boot
+		 * loader uses for itself.
+		 */
+		lcd_fb: lcd-pool@50d80000 {
+			compatible = "shared-dma-pool";
+			no-map;
+			reg = <0x50d80000 0x200000>;
+		};
+	};
+
+	/* The 3.3 V rail of the board, always on. */
+	vcc_3v3: regulator-vcc-3v3 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_3v3";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		regulator-always-on;
+	};
+
 	/* Load switch of the microSD slot, on while SD_CTRL (GPIO39) is low. */
 	vcc_sd: regulator-vcc-sd {
 		compatible = "regulator-fixed";
@@ -166,6 +228,38 @@
 		bias-disable;
 	};
 
+	/*
+	 * LCD: PCLK on GPIO40, DE on GPIO43, HSYNC on GPIO44 and VSYNC on
+	 * GPIO45. The 16 data lines are the upper bits of each colour of the
+	 * panel: blue on GPIO8 to GPIO12, green on GPIO13 to GPIO18 and red on
+	 * GPIO19 and GPIO33 to GPIO36.
+	 */
+	lcd_pins: lcd-pins {
+		pinmux = <ESP_PINMUX(40, ESP_FUNC_S31_LCD_PCLK_ID)>,
+			 <ESP_PINMUX(43, ESP_FUNC_S31_LCD_DE_ID)>,
+			 <ESP_PINMUX(44, ESP_FUNC_S31_LCD_HSYNC_ID)>,
+			 <ESP_PINMUX(45, ESP_FUNC_S31_LCD_VSYNC_ID)>,
+			 <ESP_PINMUX(8, ESP_FUNC_S31_LCD_DATA(0))>,
+			 <ESP_PINMUX(9, ESP_FUNC_S31_LCD_DATA(1))>,
+			 <ESP_PINMUX(10, ESP_FUNC_S31_LCD_DATA(2))>,
+			 <ESP_PINMUX(11, ESP_FUNC_S31_LCD_DATA(3))>,
+			 <ESP_PINMUX(12, ESP_FUNC_S31_LCD_DATA(4))>,
+			 <ESP_PINMUX(13, ESP_FUNC_S31_LCD_DATA(5))>,
+			 <ESP_PINMUX(14, ESP_FUNC_S31_LCD_DATA(6))>,
+			 <ESP_PINMUX(15, ESP_FUNC_S31_LCD_DATA(7))>,
+			 <ESP_PINMUX(16, ESP_FUNC_S31_LCD_DATA(8))>,
+			 <ESP_PINMUX(17, ESP_FUNC_S31_LCD_DATA(9))>,
+			 <ESP_PINMUX(18, ESP_FUNC_S31_LCD_DATA(10))>,
+			 <ESP_PINMUX(19, ESP_FUNC_S31_LCD_DATA(11))>,
+			 <ESP_PINMUX(33, ESP_FUNC_S31_LCD_DATA(12))>,
+			 <ESP_PINMUX(34, ESP_FUNC_S31_LCD_DATA(13))>,
+			 <ESP_PINMUX(35, ESP_FUNC_S31_LCD_DATA(14))>,
+			 <ESP_PINMUX(36, ESP_FUNC_S31_LCD_DATA(15))>;
+
+		bias-disable;
+		drive-strength = <20>;
+	};
+
 	sdmmc_data_pins: sdmmc-data-pins {
 		pinmux = <ESP_PINMUX(20, ESP_FUNC_S31_SDMMC_ID)>,
 			 <ESP_PINMUX(21, ESP_FUNC_S31_SDMMC_ID)>,
@@ -187,6 +281,10 @@
 };
 
 &ahb_dma {
+	status = "okay";
+};
+
+&axi_dma {
 	status = "okay";
 };
 
@@ -241,6 +339,19 @@
 	pinctrl-names = "default";
 	pinctrl-0 = <&i2s0_out_pins>, <&i2s0_din_pin>;
 	status = "okay";
+};
+
+&lcd {
+	pinctrl-names = "default";
+	pinctrl-0 = <&lcd_pins>;
+	memory-region = <&lcd_fb>;
+	status = "okay";
+
+	port {
+		lcd_out: endpoint {
+			remote-endpoint = <&panel_in>;
+		};
+	};
 };
 
 &uart0 {
