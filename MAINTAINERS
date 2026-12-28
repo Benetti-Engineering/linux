@@ -9290,6 +9290,7 @@ M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
 L:	linux-watchdog@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/watchdog/esp,esp32s31-rtc-wdt.yaml
+F:	drivers/watchdog/esp32s31_wdt.c
 
 ESPRESSIF ESP32-S31 SAR ADC DRIVER
 M:	Giulio Benetti <giulio.benetti@benettiengineering.com>

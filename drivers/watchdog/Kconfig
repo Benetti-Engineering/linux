@@ -2132,6 +2132,20 @@ config WATCHDOG_RTAS
 
 # RISC-V Architecture
 
+config ESP32S31_WATCHDOG
+	tristate "Espressif ESP32-S31 RTC watchdog"
+	depends on ARCH_ESPRESSIF || COMPILE_TEST
+	depends on HAS_IOMEM && OF
+	select MFD_SYSCON
+	select WATCHDOG_CORE
+	help
+	  Say Y here to support the RTC watchdog of the Espressif ESP32-S31
+	  SoC, the one in its low-power domain, which can reset the whole
+	  chip.
+
+	  To compile this driver as a module, choose M here: the module will
+	  be called esp32s31_wdt.
+
 config STARFIVE_WATCHDOG
 	tristate "StarFive Watchdog support"
 	depends on ARCH_STARFIVE || COMPILE_TEST
