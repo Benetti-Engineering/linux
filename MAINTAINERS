@@ -9307,6 +9307,13 @@ S:	Maintained
 F:	Documentation/devicetree/bindings/mmc/esp,esp32s31-dw-mshc.yaml
 F:	drivers/mmc/host/dw_mmc-esp32s31.c
 
+ESPRESSIF ESP32-S31 TEMPERATURE SENSOR DRIVER
+M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
+L:	linux-pm@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/mfd/esp,esp32s31-i2c-ana-mst.yaml
+F:	Documentation/devicetree/bindings/thermal/esp,esp32s31-tsens.yaml
+
 ESPRESSIF ESP32-S31 TRNG DRIVER
 M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
 L:	linux-crypto@vger.kernel.org
