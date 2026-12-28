@@ -20,6 +20,7 @@ properties:
     enum:
       - cdns,xspi-nor
       - marvell,cn10-xspi-nor
+      - syna,sl2610-xspi
 
   reg:
     items:
@@ -39,6 +40,21 @@ properties:
 
   interrupts:
     maxItems: 1
+
+  clocks:
+    items:
+      - description: serial interface clock
+      - description: register interface clock
+      - description: AXI bus clock
+
+  clock-names:
+    items:
+      - const: ref
+      - const: apb
+      - const: axi
+
+  resets:
+    maxItems: 3
 
 required:
   - compatible
@@ -65,6 +81,20 @@ allOf:
           maxItems: 3
         reg-names:
           maxItems: 3
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: syna,sl2610-xspi
+    then:
+      required:
+        - clocks
+        - clock-names
+    else:
+      properties:
+        clocks: false
+        clock-names: false
+        resets: false
 
 unevaluatedProperties: false
 
