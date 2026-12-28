@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/watchdog/esp,esp32s31-rtc-wdt.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Espressif ESP32-S31 RTC watchdog
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The RTC watchdog (RWDT, also called LP_WDT) is the watchdog of the
+  low-power domain of the ESP32-S31. It counts cycles of the low-power slow
+  clock through up to four stages, each with its own duration and its own
+  action, among them an interrupt, a reset of the digital system and a reset
+  of the whole chip including the low-power domain. An eFuse bit scales the
+  duration of the first stage.
+
+allOf:
+  - $ref: watchdog.yaml#
+
+properties:
+  compatible:
+    const: esp,esp32s31-rtc-wdt
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: Low-power slow clock, which the stages count
+
+  esp,efuse:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      Phandle to the eFuse register block, which holds the multiplier of
+      the duration of the first stage.
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - esp,efuse
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/esp32s31.h>
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    watchdog@20801000 {
+        compatible = "esp,esp32s31-rtc-wdt";
+        reg = <0x20801000 0x400>;
+        interrupts = <136 IRQ_TYPE_LEVEL_HIGH>;
+        clocks = <&clk ESP_S31_CLK_LP_SLOW>;
+        esp,efuse = <&efuse>;
+        timeout-sec = <30>;
+    };
+
+...

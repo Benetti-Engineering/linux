@@ -9285,6 +9285,12 @@ S:	Maintained
 F:	drivers/reset/reset-esp32s31.c
 F:	include/dt-bindings/reset/esp32s31.h
 
+ESPRESSIF ESP32-S31 RTC WATCHDOG DRIVER
+M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
+L:	linux-watchdog@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/watchdog/esp,esp32s31-rtc-wdt.yaml
+
 ESPRESSIF ESP32-S31 SAR ADC DRIVER
 M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
 L:	linux-iio@vger.kernel.org
