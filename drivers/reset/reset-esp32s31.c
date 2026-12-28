@@ -33,6 +33,8 @@
 
 /* Peripheral control registers in LP_PERI_CLKRST */
 #define ESP32S31_LP_PERI_CLKRST_ADC_CTRL	0x020
+#define ESP32S31_LP_PERI_CLKRST_TSENS_CTRL	0x030
+#define ESP32S31_LP_PERI_CLKRST_RNG_CTRL	0x03c
 
 /*
  * The reset bit shared between IO_MUX and I2C control registers.
@@ -51,6 +53,9 @@
 #define ESP32S31_PCNT1_RST_EN		BIT(4)
 #define ESP32S31_SDMMC_RST_EN		BIT(30)
 #define ESP32S31_LP_ADC_RST_EN		BIT(31)
+/* The other LP_PERI_CLKRST control registers keep their reset in bit 31 too. */
+#define ESP32S31_LP_TSENS_RST_EN	BIT(31)
+#define ESP32S31_LP_RNG_RST_EN		BIT(31)
 /* The I2S and DMA control registers keep their reset bit in bit 1 too. */
 #define ESP32S31_I2S_RST_EN		BIT(1)
 #define ESP32S31_AHB_PDMA_RST_EN	BIT(1)
@@ -113,6 +118,16 @@ static const struct esp_s31_rst_desc esp_s31_rst_descs[ESP_S31_RST_NUM] = {
 		.map_idx = ESP32S31_RST_MAP_LP_PERI_CLKRST,
 		.reg = ESP32S31_LP_PERI_CLKRST_ADC_CTRL,
 		.mask = ESP32S31_LP_ADC_RST_EN,
+	},
+	[ESP_S31_RST_RNG] = {
+		.map_idx = ESP32S31_RST_MAP_LP_PERI_CLKRST,
+		.reg = ESP32S31_LP_PERI_CLKRST_RNG_CTRL,
+		.mask = ESP32S31_LP_RNG_RST_EN,
+	},
+	[ESP_S31_RST_TSENS] = {
+		.map_idx = ESP32S31_RST_MAP_LP_PERI_CLKRST,
+		.reg = ESP32S31_LP_PERI_CLKRST_TSENS_CTRL,
+		.mask = ESP32S31_LP_TSENS_RST_EN,
 	},
 	[ESP_S31_RST_I2S0] = {
 		.reg = ESP32S31_HP_CLKRST_I2S0_CTRL0,
