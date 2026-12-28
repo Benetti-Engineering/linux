@@ -89,6 +89,14 @@
 		};
 	};
 
+	thermal-zones {
+		soc-thermal {
+			polling-delay-passive = <0>;
+			polling-delay = <0>;
+			thermal-sensors = <&tsens>;
+		};
+	};
+
 	soc {
 		compatible = "simple-bus";
 		#address-cells = <1>;
@@ -320,6 +328,16 @@
 			reg = <0x20704000 0x400>;
 		};
 
+		/*
+		 * I2C_ANA_MST. Master of the internal configuration bus of
+		 * the analog blocks, in the modem power domain. Firmware
+		 * leaves its clock enabled.
+		 */
+		i2c_ana_mst: syscon@2010f800 {
+			compatible = "esp,esp32s31-i2c-ana-mst", "syscon";
+			reg = <0x2010f800 0x400>;
+		};
+
 		efuse: syscon@20715000 {
 			compatible = "esp,esp32s31-efuse", "syscon";
 			reg = <0x20715000 0x200>;
@@ -494,6 +512,23 @@
 			esp,pmu = <&pmu>;
 			#io-channel-cells = <1>;
 			status = "disabled";
+		};
+
+		/*
+		 * Temperature sensor on the die, in the low-power domain.
+		 * Its range is set through the analog configuration bus.
+		 */
+		tsens: temperature-sensor@20818000 {
+			compatible = "esp,esp32s31-tsens";
+			reg = <0x20818000 0x100>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_LP_TSENS_INTR_SOURCE */
+			interrupts = <150 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ESP_S31_CLK_TSENS>;
+			resets = <&rst ESP_S31_RST_TSENS>;
+			esp,pmu = <&pmu>;
+			esp,i2c-ana-mst = <&i2c_ana_mst>;
+			#thermal-sensor-cells = <0>;
 		};
 
 		/*
