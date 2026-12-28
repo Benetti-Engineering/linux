@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/display/esp,esp32s31-lcd-cam.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Espressif ESP32-S31 LCD and camera controller
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The LCD_CAM controller of the ESP32-S31 has an LCD half, which drives a
+  parallel RGB or an Intel 8080 panel, and a camera half, which captures
+  from a parallel sensor. Only the LCD half with an RGB panel is described
+  here. The controller has no frame buffer address register, the pixels
+  reach it through a channel of the AXI DMA controller.
+
+properties:
+  compatible:
+    const: esp,esp32s31-lcd-cam
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: Register interface clocks
+      - description: Core clock, shared by the two halves
+      - description: LCD module clock, which the pixel clock is divided from
+
+  clock-names:
+    items:
+      - const: bus
+      - const: core
+      - const: lcd
+
+  resets:
+    maxItems: 1
+
+  dmas:
+    maxItems: 1
+
+  dma-names:
+    const: tx
+
+  dma-noncoherent: true
+
+  memory-region:
+    maxItems: 1
+    description:
+      The memory the frame buffers are allocated from. It has to be memory
+      the AXI DMA controller can read.
+
+  esp,hp-system:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      The HP_SYSTEM syscon, which holds the low power control of the memory
+      inside the controller.
+
+  port:
+    $ref: /schemas/graph.yaml#/properties/port
+    description: The RGB output, to a panel or a bridge.
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+  - clock-names
+  - resets
+  - dmas
+  - dma-names
+  - memory-region
+  - esp,hp-system
+  - port
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/esp32s31.h>
+    #include <dt-bindings/interrupt-controller/irq.h>
+    #include <dt-bindings/reset/esp32s31.h>
+
+    display-controller@20396000 {
+        compatible = "esp,esp32s31-lcd-cam";
+        reg = <0x20396000 0x1000>;
+        interrupts = <13 IRQ_TYPE_LEVEL_HIGH>;
+        clocks = <&clk ESP_S31_CLK_LCDCAM_BUS>,
+                 <&clk ESP_S31_CLK_LCDCAM>,
+                 <&clk ESP_S31_CLK_LCD>;
+        clock-names = "bus", "core", "lcd";
+        resets = <&rst ESP_S31_RST_LCDCAM>;
+        dmas = <&axi_dma 0>;
+        dma-names = "tx";
+        dma-noncoherent;
+        memory-region = <&lcd_fb>;
+        esp,hp-system = <&hp_system>;
+
+        port {
+            endpoint {
+                remote-endpoint = <&panel_in>;
+            };
+        };
+    };
