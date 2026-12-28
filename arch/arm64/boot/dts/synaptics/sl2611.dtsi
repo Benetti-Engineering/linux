@@ -270,6 +270,22 @@
 					ngpios = <8>;
 				};
 			};
+
+			xspi: spi@e5050000 {
+				compatible = "syna,sl2610-xspi";
+				reg = <0xe5050000 0x2000>,
+				      <0xe7000000 0x100000>,
+				      <0xe5052000 0x1000>;
+				reg-names = "io", "sdma", "aux";
+				#address-cells = <1>;
+				#size-cells = <0>;
+				clocks = <&sm_clk CLK_SER_XSPI>, <&sm_clk CLK_CFG_XSPI>,
+					 <&sm_clk CLK_AXI_XSPI>;
+				clock-names = "ref", "apb", "axi";
+				interrupts = <GIC_SPI 142 IRQ_TYPE_LEVEL_HIGH>;
+
+				status = "disabled";
+			};
 		};
 
 		aioclk: aviogbl: syscon@f7490000 {
