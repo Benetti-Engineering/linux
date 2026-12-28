@@ -17,12 +17,14 @@
 #include <dt-bindings/reset/esp32s31.h>
 
 /* Peripheral control registers in HP_SYS_CLKRST */
+#define ESP32S31_HP_CLKRST_AXI_PDMA_CTRL0	0x078
 #define ESP32S31_HP_CLKRST_AHB_PDMA_CTRL0	0x07c
 #define ESP32S31_HP_CLKRST_I2C0_CTRL0	0x0dc
 #define ESP32S31_HP_CLKRST_I2C1_CTRL0	0x0e0
 #define ESP32S31_HP_CLKRST_I2S0_CTRL0	0x0e4
 #define ESP32S31_HP_CLKRST_I2S1_CTRL0	0x0f8
 #define ESP32S31_HP_CLKRST_IOMUX_CTRL0	0x15c
+#define ESP32S31_HP_CLKRST_LCDCAM_CTRL0	0x14c
 #define ESP32S31_HP_CLKRST_PCNT_CTRL0	0x138
 
 /* Peripheral control registers in CNNT_SYS */
@@ -49,9 +51,12 @@
 #define ESP32S31_PCNT1_RST_EN		BIT(4)
 #define ESP32S31_SDMMC_RST_EN		BIT(30)
 #define ESP32S31_LP_ADC_RST_EN		BIT(31)
-/* The I2S and AHB DMA control registers keep their reset bit in bit 1 too. */
+/* The I2S and DMA control registers keep their reset bit in bit 1 too. */
 #define ESP32S31_I2S_RST_EN		BIT(1)
 #define ESP32S31_AHB_PDMA_RST_EN	BIT(1)
+#define ESP32S31_AXI_PDMA_RST_EN	BIT(1)
+/* LCD_CAM has one reset for its APB side and one for its core. */
+#define ESP32S31_LCDCAM_RST_EN		(BIT(1) | BIT(3))
 
 /*
  * LP_PERI_CLKRST comes from an optional phandle: without it the resets of
@@ -120,6 +125,14 @@ static const struct esp_s31_rst_desc esp_s31_rst_descs[ESP_S31_RST_NUM] = {
 	[ESP_S31_RST_AHB_DMA] = {
 		.reg = ESP32S31_HP_CLKRST_AHB_PDMA_CTRL0,
 		.mask = ESP32S31_AHB_PDMA_RST_EN,
+	},
+	[ESP_S31_RST_AXI_DMA] = {
+		.reg = ESP32S31_HP_CLKRST_AXI_PDMA_CTRL0,
+		.mask = ESP32S31_AXI_PDMA_RST_EN,
+	},
+	[ESP_S31_RST_LCDCAM] = {
+		.reg = ESP32S31_HP_CLKRST_LCDCAM_CTRL0,
+		.mask = ESP32S31_LCDCAM_RST_EN,
 	},
 };
 
