@@ -38,7 +38,11 @@
 #define ESP_S31_RST_AXI_DMA	12
 /* LCD_CAM APB and core resets (HP_SYS_CLKRST LCDCAM_CTRL0) */
 #define ESP_S31_RST_LCDCAM	13
+/* TRNG reset (LP_PERI_CLKRST RNG_CTRL) */
+#define ESP_S31_RST_RNG		14
+/* Temperature sensor reset (LP_PERI_CLKRST TSENS_CTRL) */
+#define ESP_S31_RST_TSENS	15
 
-#define ESP_S31_RST_NUM		14
+#define ESP_S31_RST_NUM		16
 
 #endif /* ESP32S31_RESET_H */

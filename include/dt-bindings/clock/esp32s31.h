@@ -72,7 +72,13 @@
 #define ESP_S31_CLK_LCDCAM	29
 /* LCD module clock, source mux, gate and divider (HP_SYS_CLKRST LCDCAM_LCD_CTRL0) */
 #define ESP_S31_CLK_LCD		30
+/* Low-power slow clock, as selected by firmware (LP_AON_CLKRST ROOT_CLK_CONF) */
+#define ESP_S31_CLK_LP_SLOW	31
+/* TRNG bus clock (LP_PERI_CLKRST RNG_CTRL) */
+#define ESP_S31_CLK_RNG		32
+/* Temperature sensor bus clock (LP_PERI_CLKRST TSENS_CTRL) */
+#define ESP_S31_CLK_TSENS	33
 
-#define ESP_S31_CLK_NUM		31
+#define ESP_S31_CLK_NUM		34
 
 #endif /* ESP32S31_CLOCK_H */
