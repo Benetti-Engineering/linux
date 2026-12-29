@@ -78,7 +78,23 @@
 #define ESP_S31_CLK_RNG		32
 /* Temperature sensor bus clock (LP_PERI_CLKRST TSENS_CTRL) */
 #define ESP_S31_CLK_TSENS	33
+/* GPSPI2 system and APB bus clocks (HP_SYS_CLKRST GPSPI2_CTRL0) */
+#define ESP_S31_CLK_SPI2_BUS	34
+/* GPSPI2 module clock, source mux, gates and divider (HP_SYS_CLKRST GPSPI2_CTRL0) */
+#define ESP_S31_CLK_SPI2	35
+/* GPSPI3 system and APB bus clocks (HP_SYS_CLKRST GPSPI3_CTRL0) */
+#define ESP_S31_CLK_SPI3_BUS	36
+/* GPSPI3 module clock, source mux, gates and divider (HP_SYS_CLKRST GPSPI3_CTRL0) */
+#define ESP_S31_CLK_SPI3	37
+/* LEDC0 APB bus clock (HP_SYS_CLKRST LEDC_CTRL0) */
+#define ESP_S31_CLK_LEDC0_APB	38
+/* LEDC0 module clock, source mux and gate (HP_SYS_CLKRST LEDC_CTRL0) */
+#define ESP_S31_CLK_LEDC0	39
+/* LEDC1 APB bus clock (HP_SYS_CLKRST LEDC_CTRL0) */
+#define ESP_S31_CLK_LEDC1_APB	40
+/* LEDC1 module clock, source mux and gate (HP_SYS_CLKRST LEDC_CTRL0) */
+#define ESP_S31_CLK_LEDC1	41
 
-#define ESP_S31_CLK_NUM		34
+#define ESP_S31_CLK_NUM		42
 
 #endif /* ESP32S31_CLOCK_H */

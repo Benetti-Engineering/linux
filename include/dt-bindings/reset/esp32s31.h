@@ -42,7 +42,15 @@
 #define ESP_S31_RST_RNG		14
 /* Temperature sensor reset (LP_PERI_CLKRST TSENS_CTRL) */
 #define ESP_S31_RST_TSENS	15
+/* GPSPI2 reset (HP_SYS_CLKRST GPSPI2_CTRL0) */
+#define ESP_S31_RST_SPI2	16
+/* GPSPI3 reset (HP_SYS_CLKRST GPSPI3_CTRL0) */
+#define ESP_S31_RST_SPI3	17
+/* LEDC0 reset (HP_SYS_CLKRST LEDC_CTRL0) */
+#define ESP_S31_RST_LEDC0	18
+/* LEDC1 reset (HP_SYS_CLKRST LEDC_CTRL0) */
+#define ESP_S31_RST_LEDC1	19
 
-#define ESP_S31_RST_NUM		16
+#define ESP_S31_RST_NUM		20
 
 #endif /* ESP32S31_RESET_H */
