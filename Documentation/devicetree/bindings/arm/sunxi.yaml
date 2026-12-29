@@ -596,6 +596,12 @@ properties:
           - const: emlid,neutis-n5h3
           - const: allwinner,sun8i-h3
 
+      - description: MYIR MYD-LT536 development board
+        items:
+          - const: myir,myd-lt536
+          - const: myir,myc-lt536
+          - const: allwinner,sun55i-t536
+
       - description: NetCube Systems Kumquat
         items:
           - const: netcube,kumquat
