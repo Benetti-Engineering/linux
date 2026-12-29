@@ -21,6 +21,8 @@
 #include <dt-bindings/clock/esp32s31.h>
 
 /* Peripheral control registers in HP_SYS_CLKRST */
+#define ESP32S31_HP_CLKRST_GPSPI2_CTRL0	0x06c
+#define ESP32S31_HP_CLKRST_GPSPI3_CTRL0	0x070
 #define ESP32S31_HP_CLKRST_AXI_PDMA_CTRL0	0x078
 #define ESP32S31_HP_CLKRST_AHB_PDMA_CTRL0	0x07c
 #define ESP32S31_HP_CLKRST_EMAC_CTRL0	0x0c8
@@ -29,6 +31,7 @@
 #define ESP32S31_HP_CLKRST_I2S0_CTRL0	0x0e4
 #define ESP32S31_HP_CLKRST_I2S1_CTRL0	0x0f8
 #define ESP32S31_HP_CLKRST_IOMUX_CTRL0	0x15c
+#define ESP32S31_HP_CLKRST_LEDC_CTRL0	0x148
 #define ESP32S31_HP_CLKRST_LCDCAM_CTRL0	0x14c
 #define ESP32S31_HP_CLKRST_LCDCAM_LCD_CTRL0	0x150
 #define ESP32S31_HP_CLKRST_LCDCAM_LCDCAM_CTRL0	0x154
@@ -147,6 +150,28 @@
 #define ESP32S31_LCDCAM_CLK_DIV_NUM		GENMASK(10, 3)
 #define ESP32S31_LCDCAM_CLK_DIV_FRAC		GENMASK(26, 11)
 
+/*
+ * HP_SYS_CLKRST GPSPIn_CTRL0. The module clock goes through two dividers in
+ * a row: the first one gives the high-speed clock of the timing logic, the
+ * second one the clock the controller runs from. Only the second one is
+ * modelled, the first one is set to 1 whenever the rate is.
+ */
+#define ESP32S31_GPSPI_SYS_CLK_EN		BIT(0)
+#define ESP32S31_GPSPI_APB_CLK_EN		BIT(1)
+#define ESP32S31_GPSPI_CLK_SRC_SEL		GENMASK(5, 4)
+#define ESP32S31_GPSPI_HS_CLK_EN		BIT(6)
+#define ESP32S31_GPSPI_HS_CLK_DIV_NUM		GENMASK(14, 7)
+#define ESP32S31_GPSPI_MST_CLK_DIV_NUM		GENMASK(22, 15)
+#define ESP32S31_GPSPI_MST_CLK_EN		BIT(23)
+
+/* HP_SYS_CLKRST LEDC_CTRL0, which holds both LED PWM controllers */
+#define ESP32S31_LEDC0_APB_CLK_EN		BIT(0)
+#define ESP32S31_LEDC0_CLK_SRC_SEL		GENMASK(4, 3)
+#define ESP32S31_LEDC0_CLK_EN			BIT(5)
+#define ESP32S31_LEDC1_APB_CLK_EN		BIT(6)
+#define ESP32S31_LEDC1_CLK_SRC_SEL		GENMASK(10, 9)
+#define ESP32S31_LEDC1_CLK_EN			BIT(11)
+
 /* HP_SYS_CLKRST USB_OTGHS_CTRL0 */
 #define ESP32S31_HP_CLKRST_USB_OTGHS_CTRL0	0x0ac
 #define ESP32S31_USB_OTGHS_APB_CLK_EN		BIT(0)
@@ -180,6 +205,10 @@ struct esp_clk_desc {
 	const char * const *parents;
 	const u16 *parent_ids;
 	u8 num_parents;
+	/* The frac field is a second integer divider, holding div - 1. */
+	bool frac_is_div;
+	/* Select the first parent when firmware left one not described here. */
+	bool fix_parent;
 };
 
 static u32 esp_clk_field_get(u32 val, u32 mask)
@@ -379,15 +408,20 @@ static unsigned long esp_clk_recalc_rate(struct clk_hw *hw,
 					 unsigned long parent_rate)
 {
 	struct esp_clk *esp_clk = to_esp_clk(hw);
+	unsigned long rate;
 	unsigned int val;
 
 	if (regmap_read(esp_clk->map, esp_clk->desc->reg, &val))
 		return 0;
 
-	return divider_recalc_rate(hw, parent_rate,
+	rate = divider_recalc_rate(hw, parent_rate,
 				   esp_clk_field_get(val, esp_clk->desc->div),
 				   NULL, 0,
 				   esp_clk_div_width(esp_clk->desc));
+	if (esp_clk->desc->frac_is_div)
+		rate /= esp_clk_field_get(val, esp_clk->desc->frac) + 1;
+
+	return rate;
 }
 
 /*
@@ -434,6 +468,31 @@ static u8 esp_clk_get_parent(struct clk_hw *hw)
 	return index < esp_clk->desc->num_parents ? index : 0;
 }
 
+/*
+ * get_parent() reports the first parent for a source that is not described.
+ * Make that true, so that the rate is right and assigning the first parent
+ * is not skipped as a change to the parent already in use.
+ */
+static int esp_clk_init(struct clk_hw *hw)
+{
+	struct esp_clk *esp_clk = to_esp_clk(hw);
+	const struct esp_clk_desc *desc = esp_clk->desc;
+	unsigned int val;
+	int ret;
+
+	if (!desc->fix_parent)
+		return 0;
+
+	ret = regmap_read(esp_clk->map, desc->reg, &val);
+	if (ret)
+		return ret;
+
+	if (esp_clk_field_get(val, desc->mux) < desc->num_parents)
+		return 0;
+
+	return regmap_update_bits(esp_clk->map, desc->reg, desc->mux, 0);
+}
+
 static int esp_clk_set_parent(struct clk_hw *hw, u8 index)
 {
 	struct esp_clk *esp_clk = to_esp_clk(hw);
@@ -462,12 +521,23 @@ static const struct clk_ops esp_clk_ops_gate_div = {
 	.set_rate = esp_clk_set_rate,
 };
 
+static const struct clk_ops esp_clk_ops_mux_gate = {
+	.prepare = esp_clk_prepare,
+	.unprepare = esp_clk_unprepare,
+	/* As for the dividers, the parent only changes when asked to. */
+	.determine_rate = clk_hw_determine_rate_no_reparent,
+	.init = esp_clk_init,
+	.get_parent = esp_clk_get_parent,
+	.set_parent = esp_clk_set_parent,
+};
+
 static const struct clk_ops esp_clk_ops_mux_gate_div = {
 	.prepare = esp_clk_prepare,
 	.unprepare = esp_clk_unprepare,
 	.recalc_rate = esp_clk_recalc_rate,
 	.determine_rate = esp_clk_determine_rate,
 	.set_rate = esp_clk_set_rate,
+	.init = esp_clk_init,
 	.get_parent = esp_clk_get_parent,
 	.set_parent = esp_clk_set_parent,
 };
@@ -484,6 +554,8 @@ static const struct clk_ops esp_clk_ops_mux_gate_div = {
 static const char * const esp32s31_i2c_parents[] = { "xtal", "fosc" };
 static const char * const esp32s31_adc_parents[] = { "fosc", "xtal" };
 static const char * const esp32s31_lcd_parents[] = { "xtal", "pll_f160m" };
+static const char * const esp32s31_spi_parents[] = { "xtal", "fosc" };
+static const char * const esp32s31_ledc_parents[] = { "xtal", "fosc" };
 static const char * const esp32s31_emac_sys_parents[] = { "xtal" };
 static const char * const esp32s31_emac_ref_parents[] = { "mpll" };
 static const char * const esp32s31_emac_ptp_parents[] = { "xtal" };
@@ -512,6 +584,18 @@ static const u16 esp32s31_adc_parent_ids[] = {
 static const u16 esp32s31_lcd_parent_ids[] = {
 	ESP32S31_CLK_PARENT_FW,
 	ESP_S31_CLK_PLL_F160M,
+};
+
+/* The third source, BBPLL at 480 MHz, is not modelled. */
+static const u16 esp32s31_spi_parent_ids[] = {
+	ESP32S31_CLK_PARENT_FW,
+	ESP_S31_CLK_RC_FAST,
+};
+
+/* The third source, the 80 MHz output derived from BBPLL, is not modelled. */
+static const u16 esp32s31_ledc_parent_ids[] = {
+	ESP32S31_CLK_PARENT_FW,
+	ESP_S31_CLK_RC_FAST,
 };
 
 /* Indexed by clock ID: the IDs of the root clocks are holes, without a name. */
@@ -709,12 +793,92 @@ static const struct esp_clk_desc esp32s31_clk_descs[] = {
 		.parent_ids = esp32s31_lcd_parent_ids,
 		.num_parents = ARRAY_SIZE(esp32s31_lcd_parents),
 	},
+	[ESP_S31_CLK_SPI2_BUS] = {
+		.name = "spi2_bus",
+		.reg = ESP32S31_HP_CLKRST_GPSPI2_CTRL0,
+		.gate = ESP32S31_GPSPI_SYS_CLK_EN | ESP32S31_GPSPI_APB_CLK_EN,
+		.parent_ids = esp32s31_apb_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_apb_parent_ids),
+	},
+	/*
+	 * The high-speed divider takes the place of the fraction, which this
+	 * register does not have: setting the rate clears it, that is divide
+	 * by 1, the value the rate is computed for.
+	 */
+	[ESP_S31_CLK_SPI2] = {
+		.name = "spi2",
+		.reg = ESP32S31_HP_CLKRST_GPSPI2_CTRL0,
+		.gate = ESP32S31_GPSPI_HS_CLK_EN | ESP32S31_GPSPI_MST_CLK_EN,
+		.div = ESP32S31_GPSPI_MST_CLK_DIV_NUM,
+		.frac = ESP32S31_GPSPI_HS_CLK_DIV_NUM,
+		.frac_is_div = true,
+		.fix_parent = true,
+		.mux = ESP32S31_GPSPI_CLK_SRC_SEL,
+		.parents = esp32s31_spi_parents,
+		.parent_ids = esp32s31_spi_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_spi_parents),
+	},
+	[ESP_S31_CLK_SPI3_BUS] = {
+		.name = "spi3_bus",
+		.reg = ESP32S31_HP_CLKRST_GPSPI3_CTRL0,
+		.gate = ESP32S31_GPSPI_SYS_CLK_EN | ESP32S31_GPSPI_APB_CLK_EN,
+		.parent_ids = esp32s31_apb_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_apb_parent_ids),
+	},
+	[ESP_S31_CLK_SPI3] = {
+		.name = "spi3",
+		.reg = ESP32S31_HP_CLKRST_GPSPI3_CTRL0,
+		.gate = ESP32S31_GPSPI_HS_CLK_EN | ESP32S31_GPSPI_MST_CLK_EN,
+		.div = ESP32S31_GPSPI_MST_CLK_DIV_NUM,
+		.frac = ESP32S31_GPSPI_HS_CLK_DIV_NUM,
+		.frac_is_div = true,
+		.fix_parent = true,
+		.mux = ESP32S31_GPSPI_CLK_SRC_SEL,
+		.parents = esp32s31_spi_parents,
+		.parent_ids = esp32s31_spi_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_spi_parents),
+	},
+	[ESP_S31_CLK_LEDC0_APB] = {
+		.name = "ledc0_apb",
+		.reg = ESP32S31_HP_CLKRST_LEDC_CTRL0,
+		.gate = ESP32S31_LEDC0_APB_CLK_EN,
+		.parent_ids = esp32s31_apb_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_apb_parent_ids),
+	},
+	[ESP_S31_CLK_LEDC0] = {
+		.name = "ledc0",
+		.reg = ESP32S31_HP_CLKRST_LEDC_CTRL0,
+		.gate = ESP32S31_LEDC0_CLK_EN,
+		.mux = ESP32S31_LEDC0_CLK_SRC_SEL,
+		.fix_parent = true,
+		.parents = esp32s31_ledc_parents,
+		.parent_ids = esp32s31_ledc_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_ledc_parents),
+	},
+	[ESP_S31_CLK_LEDC1_APB] = {
+		.name = "ledc1_apb",
+		.reg = ESP32S31_HP_CLKRST_LEDC_CTRL0,
+		.gate = ESP32S31_LEDC1_APB_CLK_EN,
+		.parent_ids = esp32s31_apb_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_apb_parent_ids),
+	},
+	[ESP_S31_CLK_LEDC1] = {
+		.name = "ledc1",
+		.reg = ESP32S31_HP_CLKRST_LEDC_CTRL0,
+		.gate = ESP32S31_LEDC1_CLK_EN,
+		.mux = ESP32S31_LEDC1_CLK_SRC_SEL,
+		.fix_parent = true,
+		.parents = esp32s31_ledc_parents,
+		.parent_ids = esp32s31_ledc_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_ledc_parents),
+	},
 };
 
 static const struct clk_ops *esp_clk_pick_ops(const struct esp_clk_desc *desc)
 {
 	if (desc->mux)
-		return &esp_clk_ops_mux_gate_div;
+		return desc->div ? &esp_clk_ops_mux_gate_div :
+				   &esp_clk_ops_mux_gate;
 
 	if (desc->div)
 		return &esp_clk_ops_gate_div;
