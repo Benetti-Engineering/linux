@@ -25,6 +25,7 @@ properties:
       - const: rockchip,rk3288-rga
       - const: rockchip,rk3399-rga
       - const: rockchip,rk3588-rga3
+      - const: rockchip,rv1126b-rga
       - items:
           - enum:
               - rockchip,rk3228-rga
