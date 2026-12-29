@@ -75,6 +75,17 @@ config DEVFREQ_GOV_PASSIVE
 
 comment "DEVFREQ Drivers"
 
+config ARM_D_ROBOTICS_X5_DDRC_DEVFREQ
+	tristate "D-Robotics X5 DDR frequency scaling"
+	depends on (ARCH_D_ROBOTICS && HAVE_ARM_SMCCC) || \
+		(COMPILE_TEST && HAVE_ARM_SMCCC)
+	select DEVFREQ_GOV_USERSPACE
+	help
+	  This adds the DEVFREQ driver for the DDR of the D-Robotics X5 SoC.
+	  It switches the DDR rate through SiP calls to the trusted firmware,
+	  which also reports the rates the board supports. The rate is chosen
+	  from user space with the userspace governor.
+
 config ARM_EXYNOS_BUS_DEVFREQ
 	tristate "ARM Exynos Generic Memory Bus DEVFREQ Driver"
 	depends on ARCH_EXYNOS || COMPILE_TEST
