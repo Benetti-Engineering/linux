@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+comment "Espressif media platform drivers"
+
+config VIDEO_ESP32S31_CAM
+	tristate "Espressif ESP32-S31 parallel camera interface"
+	depends on V4L_PLATFORM_DRIVERS
+	depends on VIDEO_DEV && OF
+	depends on MFD_ESP32S31_LCD_CAM
+	depends on COMMON_CLK
+	select MEDIA_CONTROLLER
+	select VIDEO_V4L2_SUBDEV_API
+	select VIDEOBUF2_DMA_CONTIG
+	select V4L2_FWNODE
+	help
+	  V4L2 driver for the camera half of the LCD_CAM controller of the
+	  Espressif ESP32-S31, capturing from a sensor on an 8 bit parallel
+	  bus. It needs the AXI DMA controller of the SoC to be supported
+	  as well.
+
+	  If M is selected the module will be called esp32s31-cam.
