@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+/*
+ * MYIR MYD-LT536 development board
+ *
+ * Copyright (C) 2026 Giulio Benetti <giulio.benetti@benettiengineering.com>
+ */
+
+/dts-v1/;
+
+#include "sun55i-t536-myir-myc-lt536.dtsi"
+
+/ {
+	model = "MYIR MYD-LT536";
+	compatible = "myir,myd-lt536", "myir,myc-lt536",
+		     "allwinner,sun55i-t536";
+
+	aliases {
+		serial0 = &uart0;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	/* DC jack */
+	reg_vcc12v: regulator-vcc12v {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc-12v";
+		regulator-min-microvolt = <12000000>;
+		regulator-max-microvolt = <12000000>;
+		regulator-always-on;
+	};
+};
+
+&reg_vcc5v_som {
+	vin-supply = <&reg_vcc12v>;
+};
+
+&uart0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart0_pb_pins>;
+	status = "okay";
+};

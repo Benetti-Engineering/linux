@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+/*
+ * MYIR MYC-LT536 system on module: Allwinner T536, LPDDR4, eMMC, PMIC
+ *
+ * Copyright (C) 2026 Giulio Benetti <giulio.benetti@benettiengineering.com>
+ */
+
+#include "sun55i-t536.dtsi"
+
+/ {
+	/* The carrier board feeds the module with 5V */
+	reg_vcc5v_som: regulator-vcc5v-som {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc-5v-som";
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		regulator-always-on;
+	};
+};
