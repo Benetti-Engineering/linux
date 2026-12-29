@@ -9278,6 +9278,12 @@ F:	Documentation/devicetree/bindings/display/esp,esp32s31-lcd-cam.yaml
 F:	Documentation/devicetree/bindings/mfd/esp,esp32s31-hp-system.yaml
 F:	drivers/gpu/drm/tiny/esp32s31-lcd.c
 
+ESPRESSIF ESP32-S31 LED PWM DRIVER
+M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
+L:	linux-pwm@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/pwm/esp,esp32s31-ledc.yaml
+
 ESPRESSIF ESP32-S31 RESET CONTROLLER
 M:	Dou Yiwen <douyiwen@espressif.com>
 L:	linux-riscv@lists.infradead.org
