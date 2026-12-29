@@ -649,5 +649,13 @@
 #define ESP_FUNC_S31_CAM_VSYNC_ID			109
 #define ESP_FUNC_S31_CAM_DATA0_ID			110
 #define ESP_FUNC_S31_CAM_DATA(n)			(ESP_FUNC_S31_CAM_DATA0_ID + (n))
+/*
+ * The TWAI (CAN) controllers, to and from the transceiver. A pad can take
+ * both the TX and the RX function of a controller, which then hears itself.
+ */
+#define ESP_FUNC_S31_TWAI0_TX_ID			126
+#define ESP_FUNC_S31_TWAI0_RX_ID			127
+#define ESP_FUNC_S31_TWAI1_TX_ID			128
+#define ESP_FUNC_S31_TWAI1_RX_ID			129
 
 #endif /* ESP32S31_IOMUX_H */
