@@ -25,9 +25,6 @@ maintainers:
   - Ondrej Ille <ondrej.ille@gmail.com>
   - Martin Jerabek <martin.jerabek01@gmail.com>
 
-allOf:
-  - $ref: can-controller.yaml#
-
 properties:
   compatible:
     oneOf:
@@ -35,24 +32,82 @@ properties:
           - const: ctu,ctucanfd-2
           - const: ctu,ctucanfd
       - const: ctu,ctucanfd
+      - const: esp,esp32s31-twaifd
 
   reg:
     maxItems: 1
 
   interrupts:
-    maxItems: 1
+    minItems: 1
+    items:
+      - description: Interrupt of the core
+      - description: Overflow of the timer that gives the core its time base
 
   clocks:
     description: |
       phandle of reference clock (100 MHz is appropriate
       for FPGA implementation on Zynq-7000 system).
+    minItems: 1
+    items:
+      - description: Reference clock of the core
+      - description: Bus clock
+
+  clock-names:
+    items:
+      - const: core
+      - const: apb
+
+  resets:
     maxItems: 1
+
+  esp,hp-system:
+    $ref: /schemas/types.yaml#/definitions/phandle-array
+    items:
+      - items:
+          - description: Phandle to the HP_SYSTEM system controller
+          - description:
+              Offset of the register with the low power control of the
+              memory inside this controller
+    description:
+      System controller holding the low power control of the memory inside
+      the controller, which is powered down out of reset.
 
 required:
   - compatible
   - reg
   - interrupts
   - clocks
+
+allOf:
+  - $ref: can-controller.yaml#
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: esp,esp32s31-twaifd
+    then:
+      properties:
+        interrupts:
+          minItems: 2
+
+        clocks:
+          minItems: 2
+
+      required:
+        - clock-names
+        - resets
+        - esp,hp-system
+    else:
+      properties:
+        interrupts:
+          maxItems: 1
+
+        clocks:
+          maxItems: 1
+
+        clock-names: false
+        resets: false
+        esp,hp-system: false
 
 additionalProperties: false
 
@@ -63,4 +118,19 @@ examples:
       interrupts = <0 30 4>;
       clocks = <&clkc 15>;
       reg = <0x43c30000 0x10000>;
+    };
+  - |
+    #include <dt-bindings/clock/esp32s31.h>
+    #include <dt-bindings/interrupt-controller/irq.h>
+    #include <dt-bindings/reset/esp32s31.h>
+
+    can@20394000 {
+      compatible = "esp,esp32s31-twaifd";
+      reg = <0x20394000 0x1000>;
+      interrupts = <18 IRQ_TYPE_LEVEL_HIGH>,
+                   <19 IRQ_TYPE_LEVEL_HIGH>;
+      clocks = <&clk ESP_S31_CLK_TWAI0>, <&clk ESP_S31_CLK_TWAI0_APB>;
+      clock-names = "core", "apb";
+      resets = <&rst ESP_S31_RST_TWAI0>;
+      esp,hp-system = <&hp_system 0x228>;
     };
