@@ -32,6 +32,10 @@
 #define ESP32S31_HP_CLKRST_I2S1_CTRL0	0x0f8
 #define ESP32S31_HP_CLKRST_TWAI0_CTRL0	0x10c
 #define ESP32S31_HP_CLKRST_TWAI1_CTRL0	0x110
+#define ESP32S31_HP_CLKRST_MCPWM0_CTRL0	0x124
+#define ESP32S31_HP_CLKRST_MCPWM1_CTRL0	0x128
+#define ESP32S31_HP_CLKRST_MCPWM2_CTRL0	0x12c
+#define ESP32S31_HP_CLKRST_MCPWM3_CTRL0	0x130
 #define ESP32S31_HP_CLKRST_IOMUX_CTRL0	0x15c
 #define ESP32S31_HP_CLKRST_LEDC_CTRL0	0x148
 #define ESP32S31_HP_CLKRST_LCDCAM_CTRL0	0x14c
@@ -181,6 +185,12 @@
 #define ESP32S31_TWAI_CLK_SRC_SEL		GENMASK(2, 1)
 #define ESP32S31_TWAI_CLK_EN			BIT(3)
 
+/* HP_SYS_CLKRST MCPWMn_CTRL0 */
+#define ESP32S31_MCPWM_APB_CLK_EN		BIT(0)
+#define ESP32S31_MCPWM_CLK_SRC_SEL		GENMASK(4, 3)
+#define ESP32S31_MCPWM_CLK_EN			BIT(5)
+#define ESP32S31_MCPWM_CLK_DIV_NUM		GENMASK(13, 6)
+
 /* HP_SYS_CLKRST USB_OTGHS_CTRL0 */
 #define ESP32S31_HP_CLKRST_USB_OTGHS_CTRL0	0x0ac
 #define ESP32S31_USB_OTGHS_APB_CLK_EN		BIT(0)
@@ -200,7 +210,7 @@
 #define ESP32S31_CLK_MAP_LP_PERI_CLKRST	2
 #define ESP32S31_CLK_NUM_MAPS		3
 
-#define ESP32S31_CLK_MAX_PARENTS	2
+#define ESP32S31_CLK_MAX_PARENTS	3
 #define ESP32S31_CLK_PARENT_FW		U16_MAX
 
 struct esp_clk_desc {
@@ -573,7 +583,7 @@ static const struct clk_ops esp_clk_ops_mux_gate_div = {
  *
  * IMPORTANT: Update `ESP32S31_CLK_MAX_PARENTS` in this file to always be more
  * (or equal to) than the maximum number of parents.
- * Currently the value is 2.
+ * Currently the value is 3.
  */
 static const char * const esp32s31_i2c_parents[] = { "xtal", "fosc" };
 static const char * const esp32s31_adc_parents[] = { "fosc", "xtal" };
@@ -581,6 +591,9 @@ static const char * const esp32s31_lcd_parents[] = { "xtal", "pll_f160m" };
 static const char * const esp32s31_spi_parents[] = { "xtal", "fosc" };
 static const char * const esp32s31_ledc_parents[] = { "xtal", "fosc" };
 static const char * const esp32s31_twai_parents[] = { "xtal", "pll_f80m" };
+static const char * const esp32s31_mcpwm_parents[] = {
+	"xtal", "fosc", "pll_f160m",
+};
 static const char * const esp32s31_emac_sys_parents[] = { "xtal" };
 static const char * const esp32s31_emac_ref_parents[] = { "mpll" };
 static const char * const esp32s31_emac_ptp_parents[] = { "xtal" };
@@ -630,6 +643,12 @@ static const u16 esp32s31_twai_parent_ids[] = {
 
 /* ESP-IDF doesn't tell what source 1 is. */
 static const u8 esp32s31_twai_mux_table[] = { 0, 2 };
+
+static const u16 esp32s31_mcpwm_parent_ids[] = {
+	ESP32S31_CLK_PARENT_FW,
+	ESP_S31_CLK_RC_FAST,
+	ESP_S31_CLK_PLL_F160M,
+};
 
 /* Indexed by clock ID: the IDs of the root clocks are holes, without a name. */
 static const struct esp_clk_desc esp32s31_clk_descs[] = {
@@ -955,6 +974,78 @@ static const struct esp_clk_desc esp32s31_clk_descs[] = {
 		.parents = esp32s31_twai_parents,
 		.parent_ids = esp32s31_twai_parent_ids,
 		.num_parents = ARRAY_SIZE(esp32s31_twai_parents),
+	},
+	[ESP_S31_CLK_MCPWM0_APB] = {
+		.name = "mcpwm0_apb",
+		.reg = ESP32S31_HP_CLKRST_MCPWM0_CTRL0,
+		.gate = ESP32S31_MCPWM_APB_CLK_EN,
+		.parent_ids = esp32s31_apb_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_apb_parent_ids),
+	},
+	[ESP_S31_CLK_MCPWM0] = {
+		.name = "mcpwm0",
+		.reg = ESP32S31_HP_CLKRST_MCPWM0_CTRL0,
+		.gate = ESP32S31_MCPWM_CLK_EN,
+		.div = ESP32S31_MCPWM_CLK_DIV_NUM,
+		.mux = ESP32S31_MCPWM_CLK_SRC_SEL,
+		.fix_parent = true,
+		.parents = esp32s31_mcpwm_parents,
+		.parent_ids = esp32s31_mcpwm_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_mcpwm_parents),
+	},
+	[ESP_S31_CLK_MCPWM1_APB] = {
+		.name = "mcpwm1_apb",
+		.reg = ESP32S31_HP_CLKRST_MCPWM1_CTRL0,
+		.gate = ESP32S31_MCPWM_APB_CLK_EN,
+		.parent_ids = esp32s31_apb_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_apb_parent_ids),
+	},
+	[ESP_S31_CLK_MCPWM1] = {
+		.name = "mcpwm1",
+		.reg = ESP32S31_HP_CLKRST_MCPWM1_CTRL0,
+		.gate = ESP32S31_MCPWM_CLK_EN,
+		.div = ESP32S31_MCPWM_CLK_DIV_NUM,
+		.mux = ESP32S31_MCPWM_CLK_SRC_SEL,
+		.fix_parent = true,
+		.parents = esp32s31_mcpwm_parents,
+		.parent_ids = esp32s31_mcpwm_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_mcpwm_parents),
+	},
+	[ESP_S31_CLK_MCPWM2_APB] = {
+		.name = "mcpwm2_apb",
+		.reg = ESP32S31_HP_CLKRST_MCPWM2_CTRL0,
+		.gate = ESP32S31_MCPWM_APB_CLK_EN,
+		.parent_ids = esp32s31_apb_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_apb_parent_ids),
+	},
+	[ESP_S31_CLK_MCPWM2] = {
+		.name = "mcpwm2",
+		.reg = ESP32S31_HP_CLKRST_MCPWM2_CTRL0,
+		.gate = ESP32S31_MCPWM_CLK_EN,
+		.div = ESP32S31_MCPWM_CLK_DIV_NUM,
+		.mux = ESP32S31_MCPWM_CLK_SRC_SEL,
+		.fix_parent = true,
+		.parents = esp32s31_mcpwm_parents,
+		.parent_ids = esp32s31_mcpwm_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_mcpwm_parents),
+	},
+	[ESP_S31_CLK_MCPWM3_APB] = {
+		.name = "mcpwm3_apb",
+		.reg = ESP32S31_HP_CLKRST_MCPWM3_CTRL0,
+		.gate = ESP32S31_MCPWM_APB_CLK_EN,
+		.parent_ids = esp32s31_apb_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_apb_parent_ids),
+	},
+	[ESP_S31_CLK_MCPWM3] = {
+		.name = "mcpwm3",
+		.reg = ESP32S31_HP_CLKRST_MCPWM3_CTRL0,
+		.gate = ESP32S31_MCPWM_CLK_EN,
+		.div = ESP32S31_MCPWM_CLK_DIV_NUM,
+		.mux = ESP32S31_MCPWM_CLK_SRC_SEL,
+		.fix_parent = true,
+		.parents = esp32s31_mcpwm_parents,
+		.parent_ids = esp32s31_mcpwm_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_mcpwm_parents),
 	},
 };
 
