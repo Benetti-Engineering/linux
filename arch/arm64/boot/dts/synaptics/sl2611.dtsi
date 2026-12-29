@@ -101,6 +101,31 @@
 			#size-cells = <1>;
 			dma-ranges = <0xa0000000 0x00000000 0x10000000>;
 
+			adc: adc@e5022000 {
+				compatible = "syna,sl2610-adc";
+				reg = <0xe5022000 0x1000>;
+				clocks = <&sm_clk CLK_CORE_ADC>, <&sm_clk CLK_CFG_ADC>;
+				clock-names = "core", "bus";
+				resets = <&sm_rst RST_SM_ADCCORE>, <&sm_rst RST_SM_ADCPRST>;
+				reset-names = "core", "bus";
+				hwlocks = <&ipc 0>;
+				#io-channel-cells = <1>;
+
+				status = "disabled";
+			};
+
+			soc_temp: temperature-sensor@e5023000 {
+				compatible = "syna,sl2610-hwmon";
+				reg = <0xe5023000 0x20>;
+				interrupts = <GIC_SPI 178 IRQ_TYPE_LEVEL_HIGH>;
+				clocks = <&sm_clk CLK_HS_PVT>, <&sm_clk CLK_CFG_PVT>;
+				clock-names = "core", "bus";
+				resets = <&sm_rst RST_SM_PVTHSRST>, <&sm_rst RST_SM_PVTPRST>;
+				reset-names = "core", "bus";
+				hwlocks = <&ipc 1>;
+				#thermal-sensor-cells = <0>;
+			};
+
 			sm_clk: sm_pinctrl: sm_rst: sm_chip: syscon@e5025000 {
 				compatible = "syna,sl2610-mcu-syscon", "syscon";
 				reg = <0xe5025000 0x1000>;
@@ -271,6 +296,20 @@
 				};
 			};
 
+			pwm: pwm@e5040000 {
+				compatible = "syna,sl2610-pwm";
+				reg = <0xe5040000 0x1000>;
+				clocks = <&sm_clk CLK_SER_PWM>, <&sm_clk CLK_CFG_PWM>;
+				clock-names = "core", "bus";
+				resets = <&sm_rst RST_SM_PWMPERIRST>, <&sm_rst RST_SM_PWMPRST>;
+				reset-names = "core", "bus";
+				hwlocks = <&ipc 2>;
+				syna,chip-ctrl = <&sm_chip 0x850>;
+				#pwm-cells = <3>;
+
+				status = "disabled";
+			};
+
 			xspi: spi@e5050000 {
 				compatible = "syna,sl2610-xspi";
 				reg = <0xe5050000 0x2000>,
@@ -381,6 +420,17 @@
 			#clock-cells = <1>;
 			#reset-cells = <1>;
 			clocks = <&osc>;
+		};
+
+		ipc: mailbox@f7e22000 {
+			compatible = "syna,sl2610-ipc";
+			reg = <0xf7e22000 0x60>;
+			interrupts = <GIC_SPI 102 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 103 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 104 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 105 IRQ_TYPE_LEVEL_HIGH>;
+			#mbox-cells = <1>;
+			#hwlock-cells = <1>;
 		};
 
 		cpuclk: cpu_wrap: syscon@f7e30000 {
