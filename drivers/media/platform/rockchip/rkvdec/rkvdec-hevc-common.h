@@ -76,3 +76,6 @@ struct vb2_buffer *get_ref_buf(struct rkvdec_ctx *ctx,
 int rkvdec_hevc_adjust_fmt(struct rkvdec_ctx *ctx, struct v4l2_format *f);
 enum rkvdec_image_fmt rkvdec_hevc_get_image_fmt(struct rkvdec_ctx *ctx, struct v4l2_ctrl *ctrl);
 void rkvdec_hevc_run_preamble(struct rkvdec_ctx *ctx, struct rkvdec_hevc_run *run);
+
+/* Shared by the VDPU383 and VDPU384A backends */
+void rkvdec_vdpu383_hevc_fill_param_set(struct rkvdec_hevc_run *run, u32 *info);

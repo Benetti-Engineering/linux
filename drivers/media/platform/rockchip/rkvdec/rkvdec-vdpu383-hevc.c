@@ -128,15 +128,11 @@ struct rkvdec_hevc_ctx {
 	struct vdpu383_regs_h26x		regs;
 };
 
-static void assemble_hw_pps(struct rkvdec_ctx *ctx,
-			    struct rkvdec_hevc_run *run)
+void rkvdec_vdpu383_hevc_fill_param_set(struct rkvdec_hevc_run *run, u32 *info)
 {
-	struct rkvdec_hevc_ctx *h264_ctx = ctx->priv;
 	const struct v4l2_ctrl_hevc_sps *sps = run->sps;
 	const struct v4l2_ctrl_hevc_pps *pps = run->pps;
 	const struct v4l2_ctrl_hevc_decode_params *dec_params = run->decode_params;
-	struct rkvdec_hevc_priv_tbl *priv_tbl = h264_ctx->priv_tbl.cpu;
-	struct rkvdec_hevc_sps_pps *hw_ps;
 	bool tiles_enabled;
 	s32 max_cu_width;
 	s32 pic_in_cts_width;
@@ -147,140 +143,131 @@ static void assemble_hw_pps(struct rkvdec_ctx *ctx,
 	u8 pcm_enabled;
 	u32 i;
 
-	/*
-	 * HW read the SPS/PPS information from PPS packet index by PPS id.
-	 * offset from the base can be calculated by PPS_id * 32 (size per PPS
-	 * packet unit). so the driver copy SPS/PPS information to the exact PPS
-	 * packet unit for HW accessing.
-	 */
-	hw_ps = &priv_tbl->param_set;
-	memset(hw_ps, 0, sizeof(*hw_ps));
-
 	/* write sps */
-	rkvdec_set_bw_field(hw_ps->info, VIDEO_PARAMETER_SET_ID, sps->video_parameter_set_id);
-	rkvdec_set_bw_field(hw_ps->info, SEQ_PARAMETER_SET_ID, sps->seq_parameter_set_id);
-	rkvdec_set_bw_field(hw_ps->info, CHROMA_FORMAT_IDC, sps->chroma_format_idc);
+	rkvdec_set_bw_field(info, VIDEO_PARAMETER_SET_ID, sps->video_parameter_set_id);
+	rkvdec_set_bw_field(info, SEQ_PARAMETER_SET_ID, sps->seq_parameter_set_id);
+	rkvdec_set_bw_field(info, CHROMA_FORMAT_IDC, sps->chroma_format_idc);
 
 	log2_min_cb_size = sps->log2_min_luma_coding_block_size_minus3 + 3;
 	width = sps->pic_width_in_luma_samples;
 	height = sps->pic_height_in_luma_samples;
 
-	rkvdec_set_bw_field(hw_ps->info, PIC_WIDTH_IN_LUMA_SAMPLES, width);
-	rkvdec_set_bw_field(hw_ps->info, PIC_HEIGHT_IN_LUMA_SAMPLES, height);
-	rkvdec_set_bw_field(hw_ps->info, BIT_DEPTH_LUMA, sps->bit_depth_luma_minus8 + 8);
-	rkvdec_set_bw_field(hw_ps->info, BIT_DEPTH_CHROMA, sps->bit_depth_chroma_minus8 + 8);
-	rkvdec_set_bw_field(hw_ps->info, LOG2_MAX_PIC_ORDER_CNT_LSB,
+	rkvdec_set_bw_field(info, PIC_WIDTH_IN_LUMA_SAMPLES, width);
+	rkvdec_set_bw_field(info, PIC_HEIGHT_IN_LUMA_SAMPLES, height);
+	rkvdec_set_bw_field(info, BIT_DEPTH_LUMA, sps->bit_depth_luma_minus8 + 8);
+	rkvdec_set_bw_field(info, BIT_DEPTH_CHROMA, sps->bit_depth_chroma_minus8 + 8);
+	rkvdec_set_bw_field(info, LOG2_MAX_PIC_ORDER_CNT_LSB,
 			    sps->log2_max_pic_order_cnt_lsb_minus4 + 4);
-	rkvdec_set_bw_field(hw_ps->info, LOG2_DIFF_MAX_MIN_LUMA_CODING_BLOCK_SIZE,
+	rkvdec_set_bw_field(info, LOG2_DIFF_MAX_MIN_LUMA_CODING_BLOCK_SIZE,
 			    sps->log2_diff_max_min_luma_coding_block_size);
-	rkvdec_set_bw_field(hw_ps->info, LOG2_MIN_LUMA_CODING_BLOCK_SIZE,
+	rkvdec_set_bw_field(info, LOG2_MIN_LUMA_CODING_BLOCK_SIZE,
 			    sps->log2_min_luma_coding_block_size_minus3 + 3);
-	rkvdec_set_bw_field(hw_ps->info, LOG2_MIN_TRANSFORM_BLOCK_SIZE,
+	rkvdec_set_bw_field(info, LOG2_MIN_TRANSFORM_BLOCK_SIZE,
 			    sps->log2_min_luma_transform_block_size_minus2 + 2);
-	rkvdec_set_bw_field(hw_ps->info, LOG2_DIFF_MAX_MIN_LUMA_TRANSFORM_BLOCK_SIZE,
+	rkvdec_set_bw_field(info, LOG2_DIFF_MAX_MIN_LUMA_TRANSFORM_BLOCK_SIZE,
 			    sps->log2_diff_max_min_luma_transform_block_size);
-	rkvdec_set_bw_field(hw_ps->info, MAX_TRANSFORM_HIERARCHY_DEPTH_INTER,
+	rkvdec_set_bw_field(info, MAX_TRANSFORM_HIERARCHY_DEPTH_INTER,
 			    sps->max_transform_hierarchy_depth_inter);
-	rkvdec_set_bw_field(hw_ps->info, MAX_TRANSFORM_HIERARCHY_DEPTH_INTRA,
+	rkvdec_set_bw_field(info, MAX_TRANSFORM_HIERARCHY_DEPTH_INTRA,
 			    sps->max_transform_hierarchy_depth_intra);
-	rkvdec_set_bw_field(hw_ps->info, SCALING_LIST_ENABLED_FLAG,
+	rkvdec_set_bw_field(info, SCALING_LIST_ENABLED_FLAG,
 			    !!(sps->flags & V4L2_HEVC_SPS_FLAG_SCALING_LIST_ENABLED));
-	rkvdec_set_bw_field(hw_ps->info, AMP_ENABLED_FLAG,
+	rkvdec_set_bw_field(info, AMP_ENABLED_FLAG,
 			    !!(sps->flags & V4L2_HEVC_SPS_FLAG_AMP_ENABLED));
-	rkvdec_set_bw_field(hw_ps->info, SAMPLE_ADAPTIVE_OFFSET_ENABLED_FLAG,
+	rkvdec_set_bw_field(info, SAMPLE_ADAPTIVE_OFFSET_ENABLED_FLAG,
 			    !!(sps->flags & V4L2_HEVC_SPS_FLAG_SAMPLE_ADAPTIVE_OFFSET));
 
 	pcm_enabled = !!(sps->flags & V4L2_HEVC_SPS_FLAG_PCM_ENABLED);
-	rkvdec_set_bw_field(hw_ps->info, PCM_ENABLED_FLAG, pcm_enabled);
-	rkvdec_set_bw_field(hw_ps->info, PCM_SAMPLE_BIT_DEPTH_LUMA,
+	rkvdec_set_bw_field(info, PCM_ENABLED_FLAG, pcm_enabled);
+	rkvdec_set_bw_field(info, PCM_SAMPLE_BIT_DEPTH_LUMA,
 			    pcm_enabled ? sps->pcm_sample_bit_depth_luma_minus1 + 1 : 0);
-	rkvdec_set_bw_field(hw_ps->info, PCM_SAMPLE_BIT_DEPTH_CHROMA,
+	rkvdec_set_bw_field(info, PCM_SAMPLE_BIT_DEPTH_CHROMA,
 			    pcm_enabled ? sps->pcm_sample_bit_depth_chroma_minus1 + 1 : 0);
-	rkvdec_set_bw_field(hw_ps->info, PCM_LOOP_FILTER_DISABLED_FLAG,
+	rkvdec_set_bw_field(info, PCM_LOOP_FILTER_DISABLED_FLAG,
 			    !!(sps->flags & V4L2_HEVC_SPS_FLAG_PCM_LOOP_FILTER_DISABLED));
-	rkvdec_set_bw_field(hw_ps->info, LOG2_DIFF_MAX_MIN_PCM_LUMA_CODING_BLOCK_SIZE,
+	rkvdec_set_bw_field(info, LOG2_DIFF_MAX_MIN_PCM_LUMA_CODING_BLOCK_SIZE,
 			    sps->log2_diff_max_min_pcm_luma_coding_block_size);
-	rkvdec_set_bw_field(hw_ps->info, LOG2_MIN_PCM_LUMA_CODING_BLOCK_SIZE,
+	rkvdec_set_bw_field(info, LOG2_MIN_PCM_LUMA_CODING_BLOCK_SIZE,
 			    pcm_enabled ? sps->log2_min_pcm_luma_coding_block_size_minus3 + 3 : 0);
-	rkvdec_set_bw_field(hw_ps->info, NUM_SHORT_TERM_REF_PIC_SETS,
+	rkvdec_set_bw_field(info, NUM_SHORT_TERM_REF_PIC_SETS,
 			    sps->num_short_term_ref_pic_sets);
-	rkvdec_set_bw_field(hw_ps->info, LONG_TERM_REF_PICS_PRESENT_FLAG,
+	rkvdec_set_bw_field(info, LONG_TERM_REF_PICS_PRESENT_FLAG,
 			    !!(sps->flags & V4L2_HEVC_SPS_FLAG_LONG_TERM_REF_PICS_PRESENT));
-	rkvdec_set_bw_field(hw_ps->info, NUM_LONG_TERM_REF_PICS_SPS,
+	rkvdec_set_bw_field(info, NUM_LONG_TERM_REF_PICS_SPS,
 			    sps->num_long_term_ref_pics_sps);
-	rkvdec_set_bw_field(hw_ps->info, SPS_TEMPORAL_MVP_ENABLED_FLAG,
+	rkvdec_set_bw_field(info, SPS_TEMPORAL_MVP_ENABLED_FLAG,
 			    !!(sps->flags & V4L2_HEVC_SPS_FLAG_SPS_TEMPORAL_MVP_ENABLED));
-	rkvdec_set_bw_field(hw_ps->info, STRONG_INTRA_SMOOTHING_ENABLED_FLAG,
+	rkvdec_set_bw_field(info, STRONG_INTRA_SMOOTHING_ENABLED_FLAG,
 			    !!(sps->flags & V4L2_HEVC_SPS_FLAG_STRONG_INTRA_SMOOTHING_ENABLED));
-	rkvdec_set_bw_field(hw_ps->info, SPS_MAX_DEC_PIC_BUFFERING_MINUS1,
+	rkvdec_set_bw_field(info, SPS_MAX_DEC_PIC_BUFFERING_MINUS1,
 			    sps->sps_max_dec_pic_buffering_minus1);
 
 	/* write pps */
-	rkvdec_set_bw_field(hw_ps->info, PIC_PARAMETER_SET_ID, pps->pic_parameter_set_id);
-	rkvdec_set_bw_field(hw_ps->info, SEQ_PARAMETER_SET_ID, sps->seq_parameter_set_id);
-	rkvdec_set_bw_field(hw_ps->info, DEPENDENT_SLICE_SEGMENTS_ENABLED_FLAG,
+	rkvdec_set_bw_field(info, PIC_PARAMETER_SET_ID, pps->pic_parameter_set_id);
+	rkvdec_set_bw_field(info, SEQ_PARAMETER_SET_ID, sps->seq_parameter_set_id);
+	rkvdec_set_bw_field(info, DEPENDENT_SLICE_SEGMENTS_ENABLED_FLAG,
 			    !!(pps->flags & V4L2_HEVC_PPS_FLAG_DEPENDENT_SLICE_SEGMENT_ENABLED));
-	rkvdec_set_bw_field(hw_ps->info, OUTPUT_FLAG_PRESENT_FLAG,
+	rkvdec_set_bw_field(info, OUTPUT_FLAG_PRESENT_FLAG,
 			    !!(pps->flags & V4L2_HEVC_PPS_FLAG_OUTPUT_FLAG_PRESENT));
-	rkvdec_set_bw_field(hw_ps->info, NUM_EXTRA_SLICE_HEADER_BITS,
+	rkvdec_set_bw_field(info, NUM_EXTRA_SLICE_HEADER_BITS,
 			    pps->num_extra_slice_header_bits);
-	rkvdec_set_bw_field(hw_ps->info, SIGN_DATA_HIDING_ENABLED_FLAG,
+	rkvdec_set_bw_field(info, SIGN_DATA_HIDING_ENABLED_FLAG,
 			    !!(pps->flags & V4L2_HEVC_PPS_FLAG_SIGN_DATA_HIDING_ENABLED));
-	rkvdec_set_bw_field(hw_ps->info, CABAC_INIT_PRESENT_FLAG,
+	rkvdec_set_bw_field(info, CABAC_INIT_PRESENT_FLAG,
 			    !!(pps->flags & V4L2_HEVC_PPS_FLAG_CABAC_INIT_PRESENT));
-	rkvdec_set_bw_field(hw_ps->info, NUM_REF_IDX_L0_DEFAULT_ACTIVE,
+	rkvdec_set_bw_field(info, NUM_REF_IDX_L0_DEFAULT_ACTIVE,
 			    pps->num_ref_idx_l0_default_active_minus1 + 1);
-	rkvdec_set_bw_field(hw_ps->info, NUM_REF_IDX_L1_DEFAULT_ACTIVE,
+	rkvdec_set_bw_field(info, NUM_REF_IDX_L1_DEFAULT_ACTIVE,
 			    pps->num_ref_idx_l1_default_active_minus1 + 1);
-	rkvdec_set_bw_field(hw_ps->info, INIT_QP_MINUS26, pps->init_qp_minus26);
-	rkvdec_set_bw_field(hw_ps->info, CONSTRAINED_INTRA_PRED_FLAG,
+	rkvdec_set_bw_field(info, INIT_QP_MINUS26, pps->init_qp_minus26);
+	rkvdec_set_bw_field(info, CONSTRAINED_INTRA_PRED_FLAG,
 			    !!(pps->flags & V4L2_HEVC_PPS_FLAG_CONSTRAINED_INTRA_PRED));
-	rkvdec_set_bw_field(hw_ps->info, TRANSFORM_SKIP_ENABLED_FLAG,
+	rkvdec_set_bw_field(info, TRANSFORM_SKIP_ENABLED_FLAG,
 			    !!(pps->flags & V4L2_HEVC_PPS_FLAG_TRANSFORM_SKIP_ENABLED));
-	rkvdec_set_bw_field(hw_ps->info, CU_QP_DELTA_ENABLED_FLAG,
+	rkvdec_set_bw_field(info, CU_QP_DELTA_ENABLED_FLAG,
 			    !!(pps->flags & V4L2_HEVC_PPS_FLAG_CU_QP_DELTA_ENABLED));
-	rkvdec_set_bw_field(hw_ps->info, LOG2_MIN_CU_QP_DELTA_SIZE, log2_min_cb_size +
+	rkvdec_set_bw_field(info, LOG2_MIN_CU_QP_DELTA_SIZE, log2_min_cb_size +
 			    sps->log2_diff_max_min_luma_coding_block_size -
 			    pps->diff_cu_qp_delta_depth);
-	rkvdec_set_bw_field(hw_ps->info, PPS_CB_QP_OFFSET, pps->pps_cb_qp_offset);
-	rkvdec_set_bw_field(hw_ps->info, PPS_CR_QP_OFFSET, pps->pps_cr_qp_offset);
-	rkvdec_set_bw_field(hw_ps->info, PPS_SLICE_CHROMA_QP_OFFSETS_PRESENT_FLAG,
+	rkvdec_set_bw_field(info, PPS_CB_QP_OFFSET, pps->pps_cb_qp_offset);
+	rkvdec_set_bw_field(info, PPS_CR_QP_OFFSET, pps->pps_cr_qp_offset);
+	rkvdec_set_bw_field(info, PPS_SLICE_CHROMA_QP_OFFSETS_PRESENT_FLAG,
 			    !!(pps->flags &
 			       V4L2_HEVC_PPS_FLAG_PPS_SLICE_CHROMA_QP_OFFSETS_PRESENT));
-	rkvdec_set_bw_field(hw_ps->info, WEIGHTED_PRED_FLAG,
+	rkvdec_set_bw_field(info, WEIGHTED_PRED_FLAG,
 			    !!(pps->flags & V4L2_HEVC_PPS_FLAG_WEIGHTED_PRED));
-	rkvdec_set_bw_field(hw_ps->info, WEIGHTED_BIPRED_FLAG,
+	rkvdec_set_bw_field(info, WEIGHTED_BIPRED_FLAG,
 			    !!(pps->flags & V4L2_HEVC_PPS_FLAG_WEIGHTED_BIPRED));
-	rkvdec_set_bw_field(hw_ps->info, TRANSQUANT_BYPASS_ENABLED_FLAG,
+	rkvdec_set_bw_field(info, TRANSQUANT_BYPASS_ENABLED_FLAG,
 			    !!(pps->flags & V4L2_HEVC_PPS_FLAG_TRANSQUANT_BYPASS_ENABLED));
 	tiles_enabled = !!(pps->flags & V4L2_HEVC_PPS_FLAG_TILES_ENABLED);
-	rkvdec_set_bw_field(hw_ps->info, TILES_ENABLED_FLAG, tiles_enabled);
-	rkvdec_set_bw_field(hw_ps->info, ENTROPY_CODING_SYNC_ENABLED_FLAG,
+	rkvdec_set_bw_field(info, TILES_ENABLED_FLAG, tiles_enabled);
+	rkvdec_set_bw_field(info, ENTROPY_CODING_SYNC_ENABLED_FLAG,
 			    !!(pps->flags & V4L2_HEVC_PPS_FLAG_ENTROPY_CODING_SYNC_ENABLED));
-	rkvdec_set_bw_field(hw_ps->info, PPS_LOOP_FILTER_ACROSS_SLICES_ENABLED_FLAG,
+	rkvdec_set_bw_field(info, PPS_LOOP_FILTER_ACROSS_SLICES_ENABLED_FLAG,
 			    !!(pps->flags &
 			       V4L2_HEVC_PPS_FLAG_PPS_LOOP_FILTER_ACROSS_SLICES_ENABLED));
-	rkvdec_set_bw_field(hw_ps->info, LOOP_FILTER_ACROSS_TILES_ENABLED_FLAG,
+	rkvdec_set_bw_field(info, LOOP_FILTER_ACROSS_TILES_ENABLED_FLAG,
 			    !!(pps->flags & V4L2_HEVC_PPS_FLAG_LOOP_FILTER_ACROSS_TILES_ENABLED));
-	rkvdec_set_bw_field(hw_ps->info, DEBLOCKING_FILTER_OVERRIDE_ENABLED_FLAG,
+	rkvdec_set_bw_field(info, DEBLOCKING_FILTER_OVERRIDE_ENABLED_FLAG,
 			    !!(pps->flags &
 			       V4L2_HEVC_PPS_FLAG_DEBLOCKING_FILTER_OVERRIDE_ENABLED));
-	rkvdec_set_bw_field(hw_ps->info, PPS_DEBLOCKING_FILTER_DISABLED_FLAG,
+	rkvdec_set_bw_field(info, PPS_DEBLOCKING_FILTER_DISABLED_FLAG,
 			    !!(pps->flags & V4L2_HEVC_PPS_FLAG_PPS_DISABLE_DEBLOCKING_FILTER));
-	rkvdec_set_bw_field(hw_ps->info, PPS_BETA_OFFSET_DIV2, pps->pps_beta_offset_div2);
-	rkvdec_set_bw_field(hw_ps->info, PPS_TC_OFFSET_DIV2, pps->pps_tc_offset_div2);
-	rkvdec_set_bw_field(hw_ps->info, LISTS_MODIFICATION_PRESENT_FLAG,
+	rkvdec_set_bw_field(info, PPS_BETA_OFFSET_DIV2, pps->pps_beta_offset_div2);
+	rkvdec_set_bw_field(info, PPS_TC_OFFSET_DIV2, pps->pps_tc_offset_div2);
+	rkvdec_set_bw_field(info, LISTS_MODIFICATION_PRESENT_FLAG,
 			    !!(pps->flags & V4L2_HEVC_PPS_FLAG_LISTS_MODIFICATION_PRESENT));
-	rkvdec_set_bw_field(hw_ps->info, LOG2_PARALLEL_MERGE_LEVEL,
+	rkvdec_set_bw_field(info, LOG2_PARALLEL_MERGE_LEVEL,
 			    pps->log2_parallel_merge_level_minus2 + 2);
-	rkvdec_set_bw_field(hw_ps->info, SLICE_SEGMENT_HEADER_EXTENSION_PRESENT_FLAG,
+	rkvdec_set_bw_field(info, SLICE_SEGMENT_HEADER_EXTENSION_PRESENT_FLAG,
 			    !!(pps->flags &
 			       V4L2_HEVC_PPS_FLAG_SLICE_SEGMENT_HEADER_EXTENSION_PRESENT));
-	rkvdec_set_bw_field(hw_ps->info, NUM_TILE_COLUMNS,
+	rkvdec_set_bw_field(info, NUM_TILE_COLUMNS,
 			    tiles_enabled ? pps->num_tile_columns_minus1 + 1 : 1);
-	rkvdec_set_bw_field(hw_ps->info, NUM_TILE_ROWS,
+	rkvdec_set_bw_field(info, NUM_TILE_ROWS,
 			    tiles_enabled ? pps->num_tile_rows_minus1 + 1 : 1);
-	rkvdec_set_bw_field(hw_ps->info, MVC_FF, 0xffff);
+	rkvdec_set_bw_field(info, MVC_FF, 0xffff);
 
 	// Setup tiles information
 	memset(column_width, 0, sizeof(column_width));
@@ -306,19 +293,38 @@ static void assemble_hw_pps(struct rkvdec_ctx *ctx,
 	}
 
 	for (i = 0; i < 20; i++)
-		rkvdec_set_bw_field(hw_ps->info, COLUMN_WIDTH(i), column_width[i]);
+		rkvdec_set_bw_field(info, COLUMN_WIDTH(i), column_width[i]);
 	for (i = 0; i < 22; i++)
-		rkvdec_set_bw_field(hw_ps->info, ROW_HEIGHT(i), row_height[i]);
+		rkvdec_set_bw_field(info, ROW_HEIGHT(i), row_height[i]);
 
 	// Setup POC information
-	rkvdec_set_bw_field(hw_ps->info, CURRENT_POC, dec_params->pic_order_cnt_val);
+	rkvdec_set_bw_field(info, CURRENT_POC, dec_params->pic_order_cnt_val);
 
 	for (i = 0; i < ARRAY_SIZE(dec_params->dpb); i++) {
-		rkvdec_set_bw_field(hw_ps->info, REF_IS_VALID(i),
+		rkvdec_set_bw_field(info, REF_IS_VALID(i),
 				    !!(dec_params->num_active_dpb_entries > i));
-		rkvdec_set_bw_field(hw_ps->info, REF_PIC_POC(i),
+		rkvdec_set_bw_field(info, REF_PIC_POC(i),
 				    dec_params->dpb[i].pic_order_cnt_val);
 	}
+}
+
+static void assemble_hw_pps(struct rkvdec_ctx *ctx,
+			    struct rkvdec_hevc_run *run)
+{
+	struct rkvdec_hevc_ctx *hevc_ctx = ctx->priv;
+	struct rkvdec_hevc_priv_tbl *priv_tbl = hevc_ctx->priv_tbl.cpu;
+	struct rkvdec_hevc_sps_pps *hw_ps;
+
+	/*
+	 * HW read the SPS/PPS information from PPS packet index by PPS id.
+	 * offset from the base can be calculated by PPS_id * 32 (size per PPS
+	 * packet unit). so the driver copy SPS/PPS information to the exact PPS
+	 * packet unit for HW accessing.
+	 */
+	hw_ps = &priv_tbl->param_set;
+	memset(hw_ps, 0, sizeof(*hw_ps));
+
+	rkvdec_vdpu383_hevc_fill_param_set(run, hw_ps->info);
 }
 
 static void rkvdec_write_regs(struct rkvdec_ctx *ctx)
