@@ -25,6 +25,8 @@
 #define ESP32S31_HP_CLKRST_I2C1_CTRL0	0x0e0
 #define ESP32S31_HP_CLKRST_I2S0_CTRL0	0x0e4
 #define ESP32S31_HP_CLKRST_I2S1_CTRL0	0x0f8
+#define ESP32S31_HP_CLKRST_TWAI0_CTRL0	0x10c
+#define ESP32S31_HP_CLKRST_TWAI1_CTRL0	0x110
 #define ESP32S31_HP_CLKRST_IOMUX_CTRL0	0x15c
 #define ESP32S31_HP_CLKRST_LEDC_CTRL0	0x148
 #define ESP32S31_HP_CLKRST_LCDCAM_CTRL0	0x14c
@@ -70,6 +72,8 @@
 /* LEDC_CTRL0 holds the resets of both LED PWM controllers. */
 #define ESP32S31_LEDC0_RST_EN		BIT(1)
 #define ESP32S31_LEDC1_RST_EN		BIT(7)
+/* Both TWAI controllers keep their reset in bit 4. */
+#define ESP32S31_TWAI_RST_EN		BIT(4)
 
 /*
  * LP_PERI_CLKRST comes from an optional phandle: without it the resets of
@@ -172,6 +176,14 @@ static const struct esp_s31_rst_desc esp_s31_rst_descs[ESP_S31_RST_NUM] = {
 	[ESP_S31_RST_LEDC1] = {
 		.reg = ESP32S31_HP_CLKRST_LEDC_CTRL0,
 		.mask = ESP32S31_LEDC1_RST_EN,
+	},
+	[ESP_S31_RST_TWAI0] = {
+		.reg = ESP32S31_HP_CLKRST_TWAI0_CTRL0,
+		.mask = ESP32S31_TWAI_RST_EN,
+	},
+	[ESP_S31_RST_TWAI1] = {
+		.reg = ESP32S31_HP_CLKRST_TWAI1_CTRL0,
+		.mask = ESP32S31_TWAI_RST_EN,
 	},
 };
 
