@@ -469,6 +469,78 @@
 		};
 
 		/*
+		 * Motor control PWM controllers, six channels each. They run
+		 * from 160 MHz, the default of the vendor SDK.
+		 */
+		mcpwm0: pwm@20381000 {
+			compatible = "esp,esp32s31-mcpwm";
+			reg = <0x20381000 0x1000>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_PWM0_INTR_SOURCE */
+			interrupts = <14 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ESP_S31_CLK_MCPWM0_APB>,
+				 <&clk ESP_S31_CLK_MCPWM0>;
+			clock-names = "apb", "core";
+			assigned-clocks = <&clk ESP_S31_CLK_MCPWM0>;
+			assigned-clock-parents = <&clk ESP_S31_CLK_PLL_F160M>;
+			assigned-clock-rates = <160000000>;
+			resets = <&rst ESP_S31_RST_MCPWM0>;
+			#pwm-cells = <3>;
+			status = "disabled";
+		};
+
+		mcpwm1: pwm@20382000 {
+			compatible = "esp,esp32s31-mcpwm";
+			reg = <0x20382000 0x1000>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_PWM1_INTR_SOURCE */
+			interrupts = <15 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ESP_S31_CLK_MCPWM1_APB>,
+				 <&clk ESP_S31_CLK_MCPWM1>;
+			clock-names = "apb", "core";
+			assigned-clocks = <&clk ESP_S31_CLK_MCPWM1>;
+			assigned-clock-parents = <&clk ESP_S31_CLK_PLL_F160M>;
+			assigned-clock-rates = <160000000>;
+			resets = <&rst ESP_S31_RST_MCPWM1>;
+			#pwm-cells = <3>;
+			status = "disabled";
+		};
+
+		mcpwm2: pwm@20383000 {
+			compatible = "esp,esp32s31-mcpwm";
+			reg = <0x20383000 0x1000>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_PWM2_INTR_SOURCE */
+			interrupts = <16 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ESP_S31_CLK_MCPWM2_APB>,
+				 <&clk ESP_S31_CLK_MCPWM2>;
+			clock-names = "apb", "core";
+			assigned-clocks = <&clk ESP_S31_CLK_MCPWM2>;
+			assigned-clock-parents = <&clk ESP_S31_CLK_PLL_F160M>;
+			assigned-clock-rates = <160000000>;
+			resets = <&rst ESP_S31_RST_MCPWM2>;
+			#pwm-cells = <3>;
+			status = "disabled";
+		};
+
+		mcpwm3: pwm@20384000 {
+			compatible = "esp,esp32s31-mcpwm";
+			reg = <0x20384000 0x1000>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_PWM3_INTR_SOURCE */
+			interrupts = <17 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ESP_S31_CLK_MCPWM3_APB>,
+				 <&clk ESP_S31_CLK_MCPWM3>;
+			clock-names = "apb", "core";
+			assigned-clocks = <&clk ESP_S31_CLK_MCPWM3>;
+			assigned-clock-parents = <&clk ESP_S31_CLK_PLL_F160M>;
+			assigned-clock-rates = <160000000>;
+			resets = <&rst ESP_S31_RST_MCPWM3>;
+			#pwm-cells = <3>;
+			status = "disabled";
+		};
+
+		/*
 		 * CAN FD controllers, which Espressif calls TWAI. They run
 		 * from 80 MHz, the default of the vendor SDK.
 		 */
