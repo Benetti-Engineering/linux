@@ -96,7 +96,17 @@
 #define ESP_S31_CLK_LEDC1	41
 /* Camera module clock, source mux, gate and divider (HP_SYS_CLKRST LCDCAM_CAM_CTRL0) */
 #define ESP_S31_CLK_CAM		42
+/* Fixed 80 MHz output derived from BBPLL */
+#define ESP_S31_CLK_PLL_F80M	43
+/* TWAI0 APB bus clock (HP_SYS_CLKRST TWAI0_CTRL0) */
+#define ESP_S31_CLK_TWAI0_APB	44
+/* TWAI0 module clock, source mux and gate (HP_SYS_CLKRST TWAI0_CTRL0) */
+#define ESP_S31_CLK_TWAI0	45
+/* TWAI1 APB bus clock (HP_SYS_CLKRST TWAI1_CTRL0) */
+#define ESP_S31_CLK_TWAI1_APB	46
+/* TWAI1 module clock, source mux and gate (HP_SYS_CLKRST TWAI1_CTRL0) */
+#define ESP_S31_CLK_TWAI1	47
 
-#define ESP_S31_CLK_NUM		43
+#define ESP_S31_CLK_NUM		48
 
 #endif /* ESP32S31_CLOCK_H */
