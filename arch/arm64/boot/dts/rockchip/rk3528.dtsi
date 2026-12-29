@@ -1350,6 +1350,15 @@
 			status = "disabled";
 		};
 
+		rng: rng@ffc50000 {
+			compatible = "rockchip,rk3528-rng",
+				     "rockchip,rk3576-rng";
+			reg = <0x0 0xffc50000 0x0 0x200>;
+			clocks = <&scmi_clk SCMI_HCLK_TRNG>;
+			interrupts = <GIC_SPI 23 IRQ_TYPE_LEVEL_HIGH>;
+			resets = <&cru SRST_H_TRNG_NS>;
+		};
+
 		otp: efuse@ffce0000 {
 			compatible = "rockchip,rk3528-otp";
 			reg = <0x0 0xffce0000 0x0 0x4000>;
