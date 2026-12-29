@@ -30,6 +30,8 @@
 #define ESP32S31_HP_CLKRST_I2C1_CTRL0	0x0e0
 #define ESP32S31_HP_CLKRST_I2S0_CTRL0	0x0e4
 #define ESP32S31_HP_CLKRST_I2S1_CTRL0	0x0f8
+#define ESP32S31_HP_CLKRST_TWAI0_CTRL0	0x10c
+#define ESP32S31_HP_CLKRST_TWAI1_CTRL0	0x110
 #define ESP32S31_HP_CLKRST_IOMUX_CTRL0	0x15c
 #define ESP32S31_HP_CLKRST_LEDC_CTRL0	0x148
 #define ESP32S31_HP_CLKRST_LCDCAM_CTRL0	0x14c
@@ -87,6 +89,7 @@
 /* Firmware-owned fixed-frequency outputs derived from BBPLL. */
 #define ESP32S31_PLL_F240M_RATE			240000000
 #define ESP32S31_PLL_F160M_RATE			160000000
+#define ESP32S31_PLL_F80M_RATE			80000000
 
 /*
  * Field layout shared by the IO_MUX and both I2C control registers, and named
@@ -173,6 +176,11 @@
 #define ESP32S31_LEDC1_CLK_SRC_SEL		GENMASK(10, 9)
 #define ESP32S31_LEDC1_CLK_EN			BIT(11)
 
+/* HP_SYS_CLKRST TWAIn_CTRL0 */
+#define ESP32S31_TWAI_APB_CLK_EN		BIT(0)
+#define ESP32S31_TWAI_CLK_SRC_SEL		GENMASK(2, 1)
+#define ESP32S31_TWAI_CLK_EN			BIT(3)
+
 /* HP_SYS_CLKRST USB_OTGHS_CTRL0 */
 #define ESP32S31_HP_CLKRST_USB_OTGHS_CTRL0	0x0ac
 #define ESP32S31_USB_OTGHS_APB_CLK_EN		BIT(0)
@@ -205,6 +213,8 @@ struct esp_clk_desc {
 	u32 mux;
 	const char * const *parents;
 	const u16 *parent_ids;
+	/* CLK_SRC_SEL encoding of each parent, when it isn't its index. */
+	const u8 *mux_table;
 	u8 num_parents;
 	/* The frac field is a second integer divider, holding div - 1. */
 	bool frac_is_div;
@@ -455,6 +465,19 @@ static int esp_clk_set_rate(struct clk_hw *hw, unsigned long rate,
 				  esp_clk_field_prep(esp_clk->desc->div, val));
 }
 
+/* Returns the number of parents for a source that is not described. */
+static u8 esp_clk_mux_to_index(const struct esp_clk_desc *desc, u32 val)
+{
+	u32 sel = esp_clk_field_get(val, desc->mux);
+	u8 i;
+
+	for (i = 0; i < desc->num_parents; i++)
+		if (sel == (desc->mux_table ? desc->mux_table[i] : i))
+			break;
+
+	return i;
+}
+
 static u8 esp_clk_get_parent(struct clk_hw *hw)
 {
 	struct esp_clk *esp_clk = to_esp_clk(hw);
@@ -464,9 +487,19 @@ static u8 esp_clk_get_parent(struct clk_hw *hw)
 	if (regmap_read(esp_clk->map, esp_clk->desc->reg, &val))
 		return 0;
 
-	index = esp_clk_field_get(val, esp_clk->desc->mux);
+	index = esp_clk_mux_to_index(esp_clk->desc, val);
 
 	return index < esp_clk->desc->num_parents ? index : 0;
+}
+
+static int esp_clk_set_parent(struct clk_hw *hw, u8 index)
+{
+	struct esp_clk *esp_clk = to_esp_clk(hw);
+	const struct esp_clk_desc *desc = esp_clk->desc;
+	u32 sel = desc->mux_table ? desc->mux_table[index] : index;
+
+	return regmap_update_bits(esp_clk->map, desc->reg, desc->mux,
+				  esp_clk_field_prep(desc->mux, sel));
 }
 
 /*
@@ -488,20 +521,10 @@ static int esp_clk_init(struct clk_hw *hw)
 	if (ret)
 		return ret;
 
-	if (esp_clk_field_get(val, desc->mux) < desc->num_parents)
+	if (esp_clk_mux_to_index(desc, val) < desc->num_parents)
 		return 0;
 
-	return regmap_update_bits(esp_clk->map, desc->reg, desc->mux, 0);
-}
-
-static int esp_clk_set_parent(struct clk_hw *hw, u8 index)
-{
-	struct esp_clk *esp_clk = to_esp_clk(hw);
-
-	return regmap_update_bits(esp_clk->map, esp_clk->desc->reg,
-				  esp_clk->desc->mux,
-				  esp_clk_field_prep(esp_clk->desc->mux,
-						     index));
+	return esp_clk_set_parent(hw, 0);
 }
 
 /*
@@ -546,7 +569,7 @@ static const struct clk_ops esp_clk_ops_mux_gate_div = {
 /*
  * Firmware parents are named against the provider node's "clock-names".
  * parent_ids replaces an entry with another output of this provider. Both are
- * listed in CLK_SRC_SEL encoding order.
+ * listed in CLK_SRC_SEL encoding order, or in the order of mux_table.
  *
  * IMPORTANT: Update `ESP32S31_CLK_MAX_PARENTS` in this file to always be more
  * (or equal to) than the maximum number of parents.
@@ -557,6 +580,7 @@ static const char * const esp32s31_adc_parents[] = { "fosc", "xtal" };
 static const char * const esp32s31_lcd_parents[] = { "xtal", "pll_f160m" };
 static const char * const esp32s31_spi_parents[] = { "xtal", "fosc" };
 static const char * const esp32s31_ledc_parents[] = { "xtal", "fosc" };
+static const char * const esp32s31_twai_parents[] = { "xtal", "pll_f80m" };
 static const char * const esp32s31_emac_sys_parents[] = { "xtal" };
 static const char * const esp32s31_emac_ref_parents[] = { "mpll" };
 static const char * const esp32s31_emac_ptp_parents[] = { "xtal" };
@@ -598,6 +622,14 @@ static const u16 esp32s31_ledc_parent_ids[] = {
 	ESP32S31_CLK_PARENT_FW,
 	ESP_S31_CLK_RC_FAST,
 };
+
+static const u16 esp32s31_twai_parent_ids[] = {
+	ESP32S31_CLK_PARENT_FW,
+	ESP_S31_CLK_PLL_F80M,
+};
+
+/* ESP-IDF doesn't tell what source 1 is. */
+static const u8 esp32s31_twai_mux_table[] = { 0, 2 };
 
 /* Indexed by clock ID: the IDs of the root clocks are holes, without a name. */
 static const struct esp_clk_desc esp32s31_clk_descs[] = {
@@ -888,6 +920,42 @@ static const struct esp_clk_desc esp32s31_clk_descs[] = {
 		.parent_ids = esp32s31_ledc_parent_ids,
 		.num_parents = ARRAY_SIZE(esp32s31_ledc_parents),
 	},
+	[ESP_S31_CLK_TWAI0_APB] = {
+		.name = "twai0_apb",
+		.reg = ESP32S31_HP_CLKRST_TWAI0_CTRL0,
+		.gate = ESP32S31_TWAI_APB_CLK_EN,
+		.parent_ids = esp32s31_apb_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_apb_parent_ids),
+	},
+	[ESP_S31_CLK_TWAI0] = {
+		.name = "twai0",
+		.reg = ESP32S31_HP_CLKRST_TWAI0_CTRL0,
+		.gate = ESP32S31_TWAI_CLK_EN,
+		.mux = ESP32S31_TWAI_CLK_SRC_SEL,
+		.mux_table = esp32s31_twai_mux_table,
+		.fix_parent = true,
+		.parents = esp32s31_twai_parents,
+		.parent_ids = esp32s31_twai_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_twai_parents),
+	},
+	[ESP_S31_CLK_TWAI1_APB] = {
+		.name = "twai1_apb",
+		.reg = ESP32S31_HP_CLKRST_TWAI1_CTRL0,
+		.gate = ESP32S31_TWAI_APB_CLK_EN,
+		.parent_ids = esp32s31_apb_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_apb_parent_ids),
+	},
+	[ESP_S31_CLK_TWAI1] = {
+		.name = "twai1",
+		.reg = ESP32S31_HP_CLKRST_TWAI1_CTRL0,
+		.gate = ESP32S31_TWAI_CLK_EN,
+		.mux = ESP32S31_TWAI_CLK_SRC_SEL,
+		.mux_table = esp32s31_twai_mux_table,
+		.fix_parent = true,
+		.parents = esp32s31_twai_parents,
+		.parent_ids = esp32s31_twai_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_twai_parents),
+	},
 };
 
 static const struct clk_ops *esp_clk_pick_ops(const struct esp_clk_desc *desc)
@@ -1013,6 +1081,13 @@ static int esp_clk_register_roots(struct device *dev,
 		return dev_err_probe(dev, PTR_ERR(hw),
 				     "failed to register pll_f160m\n");
 	clk_data->hws[ESP_S31_CLK_PLL_F160M] = hw;
+
+	hw = devm_clk_hw_register_fixed_rate(dev, "pll_f80m", NULL, 0,
+					     ESP32S31_PLL_F80M_RATE);
+	if (IS_ERR(hw))
+		return dev_err_probe(dev, PTR_ERR(hw),
+				     "failed to register pll_f80m\n");
+	clk_data->hws[ESP_S31_CLK_PLL_F80M] = hw;
 
 	ret = esp_clk_register_root(dev, clk_data, hp_sys_clkrst,
 				    lp_aon_clkrst, ESP_S31_CLK_HP_ROOT,
