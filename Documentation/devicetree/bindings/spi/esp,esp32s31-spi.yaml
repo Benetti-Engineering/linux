@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/spi/esp,esp32s31-spi.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Espressif ESP32-S31 general-purpose SPI controller
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The ESP32-S31 has two general-purpose SPI controllers, GPSPI2 and GPSPI3.
+  Their signals reach the pads through the GPIO matrix. GPSPI2 has six chip
+  select outputs and GPSPI3 has three.
+
+allOf:
+  - $ref: spi-controller.yaml#
+
+properties:
+  compatible:
+    const: esp,esp32s31-spi
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: Bus clock
+      - description: Module clock, which the serial clock is divided from
+
+  clock-names:
+    items:
+      - const: bus
+      - const: core
+
+  resets:
+    maxItems: 1
+
+  num-cs:
+    description: Number of chip select outputs of the controller
+    minimum: 1
+    maximum: 6
+    default: 1
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+  - clock-names
+  - resets
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/esp32s31.h>
+    #include <dt-bindings/interrupt-controller/irq.h>
+    #include <dt-bindings/reset/esp32s31.h>
+
+    spi@2038f000 {
+        compatible = "esp,esp32s31-spi";
+        reg = <0x2038f000 0x1000>;
+        #address-cells = <1>;
+        #size-cells = <0>;
+        interrupts = <4 IRQ_TYPE_LEVEL_HIGH>;
+        clocks = <&clk ESP_S31_CLK_SPI2_BUS>, <&clk ESP_S31_CLK_SPI2>;
+        clock-names = "bus", "core";
+        resets = <&rst ESP_S31_RST_SPI2>;
+        num-cs = <6>;
+    };
+
+...
