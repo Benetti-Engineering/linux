@@ -17,15 +17,34 @@
  * Czech Technical University        (http://www.cvut.cz/)
  ******************************************************************************/
 
+#include <linux/bitfield.h>
+#include <linux/clk.h>
+#include <linux/mfd/syscon.h>
 #include <linux/module.h>
 #include <linux/netdevice.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
+#include <linux/regmap.h>
+#include <linux/reset.h>
 
 #include "ctucanfd.h"
 
 #define DRV_NAME	"ctucanfd"
+
+/* ESP32-S31 HP_SYSTEM CANn_MEM_LP_CTRL */
+#define ESP32S31_CAN_MEM_LP_MODE		GENMASK(1, 0)
+#define ESP32S31_CAN_MEM_LP_MODE_SHUT_DOWN	2
+#define ESP32S31_CAN_MEM_LP_EN			BIT(2)
+#define ESP32S31_CAN_MEM_FORCE_CTRL		BIT(3)
+
+/**
+ * struct ctucan_platform_data - What an integration of the core needs
+ * @init: Makes the registers of the core accessible, called before any access
+ */
+struct ctucan_platform_data {
+	int (*init)(struct device *dev);
+};
 
 static void ctucan_platform_set_drvdata(struct device *dev,
 					struct net_device *ndev)
@@ -34,6 +53,53 @@ static void ctucan_platform_set_drvdata(struct device *dev,
 						    dev);
 
 	platform_set_drvdata(pdev, ndev);
+}
+
+static int ctucan_esp32s31_init(struct device *dev)
+{
+	struct clk_bulk_data *clks;
+	struct reset_control *rst;
+	struct regmap *hp_system;
+	unsigned int mem_ctrl;
+	int ret;
+
+	hp_system = syscon_regmap_lookup_by_phandle_args(dev->of_node,
+							 "esp,hp-system", 1,
+							 &mem_ctrl);
+	if (IS_ERR(hp_system))
+		return dev_err_probe(dev, PTR_ERR(hp_system),
+				     "failed to get the HP_SYSTEM syscon\n");
+
+	rst = devm_reset_control_get_exclusive(dev, NULL);
+	if (IS_ERR(rst))
+		return dev_err_probe(dev, PTR_ERR(rst),
+				     "failed to get the reset\n");
+
+	ret = devm_clk_bulk_get_all_enabled(dev, &clks);
+	if (ret < 0)
+		return dev_err_probe(dev, ret, "failed to enable the clocks\n");
+
+	ret = reset_control_assert(rst);
+	if (!ret)
+		ret = reset_control_deassert(rst);
+	if (ret)
+		return dev_err_probe(dev, ret, "failed to reset\n");
+
+	/*
+	 * The memory of the frame buffers is powered down out of reset. Leave
+	 * its power to the power management unit.
+	 */
+	ret = regmap_update_bits(hp_system, mem_ctrl,
+				 ESP32S31_CAN_MEM_LP_MODE |
+				 ESP32S31_CAN_MEM_LP_EN |
+				 ESP32S31_CAN_MEM_FORCE_CTRL,
+				 FIELD_PREP(ESP32S31_CAN_MEM_LP_MODE,
+					    ESP32S31_CAN_MEM_LP_MODE_SHUT_DOWN));
+	if (ret)
+		return dev_err_probe(dev, ret,
+				     "failed to power the memory up\n");
+
+	return 0;
 }
 
 /**
@@ -47,6 +113,7 @@ static void ctucan_platform_set_drvdata(struct device *dev,
  */
 static int ctucan_platform_probe(struct platform_device *pdev)
 {
+	const struct ctucan_platform_data *data;
 	struct device	*dev = &pdev->dev;
 	void __iomem *addr;
 	int ret;
@@ -63,6 +130,13 @@ static int ctucan_platform_probe(struct platform_device *pdev)
 	if (irq < 0) {
 		ret = irq;
 		goto err;
+	}
+
+	data = of_device_get_match_data(dev);
+	if (data) {
+		ret = data->init(dev);
+		if (ret)
+			goto err;
 	}
 
 	/* Number of tx bufs might be change in HW for future. If so,
@@ -101,10 +175,15 @@ static void ctucan_platform_remove(struct platform_device *pdev)
 
 static SIMPLE_DEV_PM_OPS(ctucan_platform_pm_ops, ctucan_suspend, ctucan_resume);
 
+static const struct ctucan_platform_data ctucan_esp32s31_data = {
+	.init = ctucan_esp32s31_init,
+};
+
 /* Match table for OF platform binding */
 static const struct of_device_id ctucan_of_match[] = {
 	{ .compatible = "ctu,ctucanfd-2", },
 	{ .compatible = "ctu,ctucanfd", },
+	{ .compatible = "esp,esp32s31-twaifd", .data = &ctucan_esp32s31_data },
 	{ /* end of list */ },
 };
 MODULE_DEVICE_TABLE(of, ctucan_of_match);
