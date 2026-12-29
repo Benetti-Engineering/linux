@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+/*
+ * Espressif ESP32-S31-Korvo-1 with an OV3660 camera module on the camera
+ * connector J4.
+ *
+ * The module is not soldered and the board also takes one with an SC101IOT,
+ * so the sensor is not part of the board description. This also keeps the
+ * 2 MiB of the camera buffers for the system when there is no camera.
+ */
+
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/clock/esp32s31.h>
+
+&cam_fb {
+	status = "okay";
+};
+
+&cam_port {
+	cam_in: endpoint {
+		remote-endpoint = <&ov3660_out>;
+		bus-width = <8>;
+		hsync-active = <1>;
+		vsync-active = <1>;
+		pclk-sample = <1>;
+	};
+};
+
+&i2c0 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	/*
+	 * RESETB and PWDN are not wired to the SoC. XVCLK is the camera clock
+	 * of the SoC on GPIO55, at the 20 MHz of the vendor SDK: the parent is
+	 * set here as well, as the rate is only kept if it does not change
+	 * afterwards.
+	 */
+	camera@3c {
+		compatible = "ovti,ov3660";
+		reg = <0x3c>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_xclk_pin>;
+		clocks = <&clk ESP_S31_CLK_CAM>;
+		assigned-clocks = <&clk ESP_S31_CLK_CAM>;
+		assigned-clock-parents = <&clk ESP_S31_CLK_PLL_F160M>;
+		assigned-clock-rates = <20000000>;
+		dovdd-supply = <&cam_2v8>;
+		avdd-supply = <&cam_2v8>;
+		dvdd-supply = <&cam_1v5>;
+
+		port {
+			ov3660_out: endpoint {
+				remote-endpoint = <&cam_in>;
+				bus-width = <8>;
+				hsync-active = <1>;
+				vsync-active = <1>;
+				pclk-sample = <1>;
+			};
+		};
+	};
+};
