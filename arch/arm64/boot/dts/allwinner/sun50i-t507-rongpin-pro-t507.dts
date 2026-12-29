@@ -166,6 +166,25 @@
 		};
 	};
 
+	/* I2S1 of the Audio Hub is wired to the HDMI transmitter in the SoC */
+	sound-hdmi {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "PRO-T507 HDMI";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,bitclock-master = <&hdmi_cpu>;
+		simple-audio-card,frame-master = <&hdmi_cpu>;
+
+		hdmi_cpu: simple-audio-card,cpu {
+			sound-dai = <&ahub 1>;
+			dai-tdm-slot-num = <2>;
+			dai-tdm-slot-width = <32>;
+		};
+
+		simple-audio-card,codec {
+			sound-dai = <&hdmi>;
+		};
+	};
+
 	wifi_pwrseq: pwrseq {
 		compatible = "mmc-pwrseq-simple";
 		clocks = <&rtc CLK_OSC32K_FANOUT>;
