@@ -343,6 +343,19 @@
 };
 
 /* Keeps the time with a battery on the 2-pin connector */
+/* GPIO5_D3 and GPIO5_D2 of the 40-pin header */
+&pwm1_ch0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pwm1m1_ch0_pins>;
+	status = "okay";
+};
+
+&pwm1_ch1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pwm1m1_ch1_pins>;
+	status = "okay";
+};
+
 &rtc {
 	status = "okay";
 };
