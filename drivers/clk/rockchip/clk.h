@@ -579,6 +579,7 @@ enum rockchip_grf_type {
 	grf_type_ioc,
 	grf_type_vo,
 	grf_type_vpu,
+	grf_type_peri,
 };
 
 /* ceil(sqrt(enums in rockchip_grf_type - 1)) */

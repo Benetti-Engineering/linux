@@ -6,6 +6,7 @@
  */
 
 #include <linux/clk-provider.h>
+#include <linux/mfd/syscon.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/of_device.h>
@@ -16,6 +17,7 @@
 #include "clk.h"
 
 #define RK3562_GRF_SOC_STATUS0		0x430
+#define RK3562_PERI_GRF_AUDIO_CON	0x70
 #define ROCKCHIP_PLL_ALLOW_POWER_DOWN	BIT(2)
 
 enum rk3562_plls {
@@ -146,6 +148,8 @@ static struct rockchip_pll_clock rk3562_pll_clks[] __initdata = {
 #define MFLAGS CLK_MUX_HIWORD_MASK
 #define DFLAGS CLK_DIVIDER_HIWORD_MASK
 #define GFLAGS (CLK_GATE_HIWORD_MASK | CLK_GATE_SET_TO_DISABLE)
+/* Unlike the CRU gates, a set bit enables the clock */
+#define GRFGFLAGS CLK_GATE_HIWORD_MASK
 
 static struct rockchip_clk_branch rk3562_clk_sai0_fracmux __initdata =
 	MUX(CLK_SAI0, "clk_sai0", clk_sai0_p, CLK_SET_RATE_PARENT,
@@ -490,6 +494,8 @@ static struct rockchip_clk_branch rk3562_clk_branches[] __initdata = {
 	COMPOSITE_NODIV(MCLK_SAI0_OUT2IO, "mclk_sai0_out2io", mclk_sai0_out2io_p, CLK_SET_RATE_PARENT,
 			RK3562_PERI_CLKSEL_CON(3), 5, 1, MFLAGS,
 			RK3562_PERI_CLKGATE_CON(2), 4, GFLAGS),
+	GATE_GRF(CLK_SAI0_MCLKOUT_TO_IO, "mclk_sai0_to_io", "mclk_sai0_out2io",
+			0, RK3562_PERI_GRF_AUDIO_CON, 4, GRFGFLAGS, grf_type_peri),
 	GATE(HCLK_SAI1, "hclk_sai1", "hclk_peri", 0,
 			RK3562_PERI_CLKGATE_CON(2), 5, GFLAGS),
 	COMPOSITE(CLK_SAI1_SRC, "clk_sai1_src", gpll_cpll_hpll_p, 0,
@@ -504,6 +510,8 @@ static struct rockchip_clk_branch rk3562_clk_branches[] __initdata = {
 	COMPOSITE_NODIV(MCLK_SAI1_OUT2IO, "mclk_sai1_out2io", mclk_sai1_out2io_p, CLK_SET_RATE_PARENT,
 			RK3562_PERI_CLKSEL_CON(5), 5, 1, MFLAGS,
 			RK3562_PERI_CLKGATE_CON(2), 9, GFLAGS),
+	GATE_GRF(CLK_SAI1_MCLKOUT_TO_IO, "mclk_sai1_to_io", "mclk_sai1_out2io",
+			0, RK3562_PERI_GRF_AUDIO_CON, 9, GRFGFLAGS, grf_type_peri),
 	GATE(HCLK_SAI2, "hclk_sai2", "hclk_peri", 0,
 			RK3562_PERI_CLKGATE_CON(2), 10, GFLAGS),
 	COMPOSITE(CLK_SAI2_SRC, "clk_sai2_src", gpll_cpll_hpll_p, 0,
@@ -518,6 +526,8 @@ static struct rockchip_clk_branch rk3562_clk_branches[] __initdata = {
 	COMPOSITE_NODIV(MCLK_SAI2_OUT2IO, "mclk_sai2_out2io", mclk_sai2_out2io_p, CLK_SET_RATE_PARENT,
 			RK3562_PERI_CLKSEL_CON(8), 5, 1, MFLAGS,
 			RK3562_PERI_CLKGATE_CON(2), 14, GFLAGS),
+	GATE_GRF(CLK_SAI2_MCLKOUT_TO_IO, "mclk_sai2_to_io", "mclk_sai2_out2io",
+			0, RK3562_PERI_GRF_AUDIO_CON, 11, GRFGFLAGS, grf_type_peri),
 	GATE(HCLK_DSM, "hclk_dsm", "hclk_peri", 0,
 			RK3562_PERI_CLKGATE_CON(3), 1, GFLAGS),
 	GATE(CLK_DSM, "clk_dsm", "mclk_sai1", 0,
@@ -1034,6 +1044,7 @@ static void __init rk3562_clk_init(struct device_node *np)
 {
 	struct rockchip_clk_provider *ctx;
 	unsigned long clk_nr_clks, max_clk_id1, max_clk_id2;
+	struct regmap *peri_grf;
 	void __iomem *reg_base;
 
 	max_clk_id1 = rockchip_clk_find_max_clk_id(rk3562_clk_branches,
@@ -1055,6 +1066,13 @@ static void __init rk3562_clk_init(struct device_node *np)
 		return;
 	}
 	rk3562_early_ctx = ctx;
+
+	/* Only the SAI MCLK outputs need it, so carry on without */
+	peri_grf = syscon_regmap_lookup_by_compatible("rockchip,rk3562-peri-grf");
+	if (IS_ERR(peri_grf))
+		pr_warn("%s: could not get PERI GRF syscon\n", __func__);
+	else if (rockchip_clk_add_grf(ctx, peri_grf, grf_type_peri))
+		pr_warn("%s: could not add PERI GRF\n", __func__);
 
 	rockchip_clk_register_plls(ctx, rk3562_pll_clks,
 				   ARRAY_SIZE(rk3562_pll_clks),
