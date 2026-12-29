@@ -333,6 +333,23 @@
 		};
 	};
 
+	qspi_cfg: qspi-cfg {
+		qspi-pins {
+			pinmux = <X5_PINMUX(X5_HSIO_QSPI_SCLK, 0)>,
+				 <X5_PINMUX(X5_HSIO_QSPI_DATA0, 0)>,
+				 <X5_PINMUX(X5_HSIO_QSPI_DATA1, 0)>,
+				 <X5_PINMUX(X5_HSIO_QSPI_DATA2, 0)>,
+				 <X5_PINMUX(X5_HSIO_QSPI_DATA3, 0)>;
+			bias-pull-up;
+			drive-strength = <3>;
+		};
+
+		qspi-cs-pins {
+			pinmux = <X5_PINMUX(X5_HSIO_QSPI_SSN0, 2)>;
+			bias-pull-up;
+		};
+	};
+
 	sd_cfg: sd-cfg {
 		/* The card detect switch is open when a card is inserted */
 		cd-pins {
@@ -548,6 +565,33 @@
 	pinctrl-names = "default";
 	pinctrl-0 = <&pwm3_cfg>;
 	status = "okay";
+};
+
+/* SPI NAND holding the boot firmware */
+&qspi {
+	pinctrl-names = "default";
+	pinctrl-0 = <&qspi_cfg>;
+	cs-gpios = <&hs_gpio1 0 GPIO_ACTIVE_LOW>;
+	status = "okay";
+
+	flash@0 {
+		compatible = "spi-nand";
+		reg = <0>;
+		spi-max-frequency = <50000000>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			/* BootROM header, BL2, BL31/OP-TEE and U-Boot, with its environment */
+			partition@0 {
+				label = "firmware";
+				reg = <0x0 0x880000>;
+				read-only;
+			};
+		};
+	};
 };
 
 &sd {
