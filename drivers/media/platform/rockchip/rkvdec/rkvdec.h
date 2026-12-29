@@ -196,4 +196,7 @@ extern const struct rkvdec_coded_fmt_ops rkvdec_vdpu381_hevc_fmt_ops;
 extern const struct rkvdec_coded_fmt_ops rkvdec_vdpu383_h264_fmt_ops;
 extern const struct rkvdec_coded_fmt_ops rkvdec_vdpu383_hevc_fmt_ops;
 
+/* VDPU384A ops */
+extern const struct rkvdec_coded_fmt_ops rkvdec_vdpu384a_h264_fmt_ops;
+
 #endif /* RKVDEC_H_ */

@@ -580,6 +580,25 @@ static const struct rkvdec_coded_fmt_desc vdpu383_coded_fmts[] = {
 	},
 };
 
+static const struct rkvdec_coded_fmt_desc vdpu384a_coded_fmts[] = {
+	{
+		.fourcc = V4L2_PIX_FMT_H264_SLICE,
+		.frmsize = {
+			.min_width = 64,
+			.max_width =  65520,
+			.step_width = 64,
+			.min_height = 64,
+			.max_height =  65520,
+			.step_height = 16,
+		},
+		.ctrls = &vdpu38x_h264_ctrls,
+		.ops = &rkvdec_vdpu384a_h264_fmt_ops,
+		.num_decoded_fmts = ARRAY_SIZE(rkvdec_h264_decoded_fmts),
+		.decoded_fmts = rkvdec_h264_decoded_fmts,
+		.subsystem_flags = VB2_V4L2_FL_SUPPORTS_M2M_HOLD_CAPTURE_BUF,
+	},
+};
+
 static const struct rkvdec_coded_fmt_desc *
 rkvdec_enum_coded_fmt_desc(struct rkvdec_ctx *ctx, int index)
 {
@@ -1739,6 +1758,15 @@ static const struct rkvdec_variant vdpu383_variant = {
 	.ops = &vdpu383_variant_ops,
 };
 
+/* The VDPU384A is driven like the VDPU383, only the codec backends differ */
+static const struct rkvdec_variant vdpu384a_variant = {
+	.coded_fmts = vdpu384a_coded_fmts,
+	.num_coded_fmts = ARRAY_SIZE(vdpu384a_coded_fmts),
+	.rcb_sizes = vdpu383_rcb_sizes,
+	.num_rcb_sizes = ARRAY_SIZE(vdpu383_rcb_sizes),
+	.ops = &vdpu383_variant_ops,
+};
+
 static const struct of_device_id of_rkvdec_match[] = {
 	{
 		.compatible = "rockchip,rk3288-vdec",
@@ -1759,6 +1787,10 @@ static const struct of_device_id of_rkvdec_match[] = {
 	{
 		.compatible = "rockchip,rk3576-vdec",
 		.data = &vdpu383_variant,
+	},
+	{
+		.compatible = "rockchip,rv1126b-vdec",
+		.data = &vdpu384a_variant,
 	},
 	{ /* sentinel */ }
 };
