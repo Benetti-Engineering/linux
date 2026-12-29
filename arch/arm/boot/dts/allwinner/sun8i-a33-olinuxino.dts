@@ -73,6 +73,10 @@
 	status = "okay";
 };
 
+&cpu0 {
+	cpu-supply = <&reg_dcdc3>;
+};
+
 &dai {
 	status = "okay";
 };
