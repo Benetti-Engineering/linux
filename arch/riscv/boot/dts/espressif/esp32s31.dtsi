@@ -469,6 +469,46 @@
 		};
 
 		/*
+		 * CAN FD controllers, which Espressif calls TWAI. They run
+		 * from 80 MHz, the default of the vendor SDK.
+		 */
+		twai0: can@20394000 {
+			compatible = "esp,esp32s31-twaifd";
+			reg = <0x20394000 0x1000>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_TWAI0_INTR_SOURCE, ETS_TWAI0_TIMER_INTR_SOURCE */
+			interrupts = <18 IRQ_TYPE_LEVEL_HIGH>,
+				     <19 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ESP_S31_CLK_TWAI0>,
+				 <&clk ESP_S31_CLK_TWAI0_APB>;
+			clock-names = "core", "apb";
+			assigned-clocks = <&clk ESP_S31_CLK_TWAI0>;
+			assigned-clock-parents = <&clk ESP_S31_CLK_PLL_F80M>;
+			resets = <&rst ESP_S31_RST_TWAI0>;
+			/* HP_SYSTEM CAN0_MEM_LP_CTRL */
+			esp,hp-system = <&hp_system 0x228>;
+			status = "disabled";
+		};
+
+		twai1: can@20395000 {
+			compatible = "esp,esp32s31-twaifd";
+			reg = <0x20395000 0x1000>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_TWAI1_INTR_SOURCE, ETS_TWAI1_TIMER_INTR_SOURCE */
+			interrupts = <20 IRQ_TYPE_LEVEL_HIGH>,
+				     <21 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ESP_S31_CLK_TWAI1>,
+				 <&clk ESP_S31_CLK_TWAI1_APB>;
+			clock-names = "core", "apb";
+			assigned-clocks = <&clk ESP_S31_CLK_TWAI1>;
+			assigned-clock-parents = <&clk ESP_S31_CLK_PLL_F80M>;
+			resets = <&rst ESP_S31_RST_TWAI1>;
+			/* HP_SYSTEM CAN1_MEM_LP_CTRL */
+			esp,hp-system = <&hp_system 0x2a4>;
+			status = "disabled";
+		};
+
+		/*
 		 * The module clocks of the transmitter and of the receiver
 		 * are the four HP_SYS_CLKRST registers from I2S0_RX_CTRL0.
 		 */
