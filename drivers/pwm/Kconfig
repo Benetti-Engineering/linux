@@ -249,6 +249,18 @@ config PWM_EP93XX
 	  To compile this driver as a module, choose M here: the module
 	  will be called pwm-ep93xx.
 
+config PWM_ESP32S31
+	tristate "Espressif ESP32-S31 LED PWM support"
+	depends on ARCH_ESPRESSIF || COMPILE_TEST
+	depends on HAS_IOMEM && OF
+	select MFD_SYSCON
+	help
+	  Generic PWM framework driver for the LED PWM controllers (LEDC) of
+	  the Espressif ESP32-S31 SoC.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called pwm-esp32s31.
+
 config PWM_FSL_FTM
 	tristate "Freescale FlexTimer Module (FTM) PWM support"
 	depends on HAS_IOMEM
