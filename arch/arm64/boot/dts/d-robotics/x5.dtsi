@@ -1565,6 +1565,15 @@
 			status = "disabled";
 		};
 
+		ddrc: memory-controller@38200000 {
+			compatible = "d-robotics,x5-ddrc";
+			reg = <0x0 0x38200000 0x0 0x100>,
+			      <0x0 0x38300000 0x0 0x1000>;
+			interrupts = <GIC_SPI 9 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&hps_crm X5_TOP_APB_CLK>;
+			#cooling-cells = <2>;
+		};
+
 		vpu: video-codec@3b000000 {
 			compatible = "d-robotics,x5-wave521cl", "cnm,wave521c";
 			reg = <0x0 0x3b000000 0x0 0x10000>;
