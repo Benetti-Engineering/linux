@@ -67,6 +67,14 @@
 		};
 	};
 
+	cam {
+		/omit-if-no-ref/
+		cam_clk3_out: cam-clk3-out {
+			rockchip,pins =
+				<4 RK_PA0 3 &pcfg_pull_none>;
+		};
+	};
+
 	eth {
 		/omit-if-no-ref/
 		ethm0_miim: ethm0-miim {
@@ -144,6 +152,17 @@
 				<4 RK_PA4 6 &pcfg_pull_none_smt>,
 				/* sda */
 				<4 RK_PA5 6 &pcfg_pull_none_smt>;
+		};
+	};
+
+	i2c4 {
+		/omit-if-no-ref/
+		i2c4m2_xfer: i2c4m2-xfer {
+			rockchip,pins =
+				/* scl */
+				<4 RK_PA7 6 &pcfg_pull_none_smt>,
+				/* sda */
+				<4 RK_PA6 6 &pcfg_pull_none_smt>;
 		};
 	};
 
