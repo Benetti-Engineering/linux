@@ -13,7 +13,10 @@
  * selected per half and there is no FIFO address to program: the request
  * line also carries the data.
  *
- * A channel is one pair, used in the direction of its first transfer.
+ * The halves of a pair are independent. The direction of a channel is only
+ * known from its first transfer, so there are as many channels as halves, and a
+ * channel takes a free half of the right kind then. It keeps it, and with it the
+ * direction, until it is released.
  *
  * The transmit halves are only driven with repeated transfers
  * (DMA_PREP_REPEAT), which is what the LCD controller needs to scan a frame
@@ -31,6 +34,7 @@
 
 #include <linux/bitfield.h>
 #include <linux/bits.h>
+#include <linux/cleanup.h>
 #include <linux/clk.h>
 #include <linux/dma-mapping.h>
 #include <linux/dmaengine.h>
@@ -46,7 +50,8 @@
 
 #include "virt-dma.h"
 
-#define ESP_AXI_DMA_NR_CHANS		3
+#define ESP_AXI_DMA_NR_PAIRS		3
+#define ESP_AXI_DMA_NR_CHANS		(2 * ESP_AXI_DMA_NR_PAIRS)
 
 /* One register block per channel half */
 #define ESP_AXI_DMA_IN_CH(ch)		(0x000 + (ch) * 0x68)
@@ -139,11 +144,25 @@ struct esp_axi_dma_desc {
 	bool failed;
 };
 
+struct esp_axi_dma_chan;
+
+/**
+ * struct esp_axi_dma_half - transmit or receive half of a channel pair
+ * @base: its registers
+ * @irq: its interrupt
+ * @chan: the channel that uses it, or NULL; set under the lock of the controller
+ */
+struct esp_axi_dma_half {
+	void __iomem *base;
+	int irq;
+	struct esp_axi_dma_chan *chan;
+};
+
 struct esp_axi_dma_chan {
 	struct virt_dma_chan vc;
-	unsigned int id;
 	u32 periph;
 	/* Set by the first transfer, until the channel is released */
+	struct esp_axi_dma_half *half;
 	enum dma_transfer_direction dir;
 	/* The transfer the hardware runs */
 	struct esp_axi_dma_desc *desc;
@@ -155,6 +174,10 @@ struct esp_axi_dma {
 	struct dma_device ddev;
 	void __iomem *base;
 	struct reset_control *rst;
+	/* Protects the assignment of the halves to the channels */
+	spinlock_t lock;
+	struct esp_axi_dma_half tx[ESP_AXI_DMA_NR_PAIRS];
+	struct esp_axi_dma_half rx[ESP_AXI_DMA_NR_PAIRS];
 	struct esp_axi_dma_chan chans[ESP_AXI_DMA_NR_CHANS];
 };
 
@@ -173,14 +196,49 @@ static struct esp_axi_dma_desc *to_esp_axi_dma_desc(struct virt_dma_desc *vd)
 	return container_of(vd, struct esp_axi_dma_desc, vd);
 }
 
-static void __iomem *esp_axi_dma_out(struct esp_axi_dma_chan *c)
+/* Give the channel a half for @dir, unless it has one already. */
+static bool esp_axi_dma_get_half(struct esp_axi_dma_chan *c,
+				 enum dma_transfer_direction dir)
 {
-	return to_esp_axi_dma(c)->base + ESP_AXI_DMA_OUT_CH(c->id);
+	struct esp_axi_dma *adma = to_esp_axi_dma(c);
+	struct esp_axi_dma_half *half;
+	unsigned int i;
+
+	guard(spinlock_irqsave)(&adma->lock);
+
+	if (c->half)
+		return c->dir == dir;
+
+	half = dir == DMA_DEV_TO_MEM ? adma->rx : adma->tx;
+	for (i = 0; i < ESP_AXI_DMA_NR_PAIRS; i++, half++) {
+		if (half->chan)
+			continue;
+
+		c->half = half;
+		c->dir = dir;
+		WRITE_ONCE(half->chan, c);
+		return true;
+	}
+
+	return false;
 }
 
-static void __iomem *esp_axi_dma_in(struct esp_axi_dma_chan *c)
+static void esp_axi_dma_put_half(struct esp_axi_dma_chan *c)
 {
-	return to_esp_axi_dma(c)->base + ESP_AXI_DMA_IN_CH(c->id);
+	struct esp_axi_dma *adma = to_esp_axi_dma(c);
+	struct esp_axi_dma_half *half = c->half;
+
+	if (!half)
+		return;
+
+	writel(ESP_AXI_DMA_PERI_SEL_NONE, half->base + ESP_AXI_DMA_PERI_SEL);
+	/* The handler must be done with this channel before another gets in. */
+	synchronize_irq(half->irq);
+
+	guard(spinlock_irqsave)(&adma->lock);
+	WRITE_ONCE(half->chan, NULL);
+	c->half = NULL;
+	c->dir = DMA_TRANS_NONE;
 }
 
 static dma_addr_t esp_axi_dma_last_lli(struct esp_axi_dma_desc *desc)
@@ -190,7 +248,7 @@ static dma_addr_t esp_axi_dma_last_lli(struct esp_axi_dma_desc *desc)
 
 static void esp_axi_dma_rx_stop(struct esp_axi_dma_chan *c)
 {
-	void __iomem *in = esp_axi_dma_in(c);
+	void __iomem *in = c->half->base;
 	u32 conf0;
 
 	writel(0, in + ESP_AXI_DMA_INT_ENA);
@@ -203,7 +261,7 @@ static void esp_axi_dma_rx_stop(struct esp_axi_dma_chan *c)
 
 static void esp_axi_dma_stop(struct esp_axi_dma_chan *c)
 {
-	void __iomem *out = esp_axi_dma_out(c);
+	void __iomem *out = c->half->base;
 	u32 conf0;
 
 	if (c->dir == DMA_DEV_TO_MEM) {
@@ -227,7 +285,7 @@ static void esp_axi_dma_stop(struct esp_axi_dma_chan *c)
  */
 static void esp_axi_dma_start(struct esp_axi_dma_chan *c)
 {
-	void __iomem *out = esp_axi_dma_out(c);
+	void __iomem *out = c->half->base;
 	u32 conf0;
 
 	conf0 = ESP_AXI_DMA_OUTDSCR_BURST_EN |
@@ -256,7 +314,7 @@ static void esp_axi_dma_start(struct esp_axi_dma_chan *c)
 static void esp_axi_dma_rx_start(struct esp_axi_dma_chan *c)
 {
 	struct esp_axi_dma_desc *desc = c->desc;
-	void __iomem *in = esp_axi_dma_in(c);
+	void __iomem *in = c->half->base;
 	unsigned int i;
 	u32 conf0;
 
@@ -350,7 +408,7 @@ static void esp_axi_dma_rx_done(struct esp_axi_dma_chan *c)
 static void esp_axi_dma_load(struct esp_axi_dma_chan *c)
 {
 	struct virt_dma_desc *vd = vchan_next_desc(&c->vc);
-	void __iomem *out = esp_axi_dma_out(c);
+	void __iomem *out = c->half->base;
 	struct esp_axi_dma_desc *desc;
 
 	if (!vd || c->next)
@@ -384,9 +442,13 @@ static void esp_axi_dma_load(struct esp_axi_dma_chan *c)
 
 static irqreturn_t esp_axi_dma_out_irq(int irq, void *data)
 {
-	struct esp_axi_dma_chan *c = data;
-	void __iomem *out = esp_axi_dma_out(c);
+	struct esp_axi_dma_half *half = data;
+	struct esp_axi_dma_chan *c = READ_ONCE(half->chan);
+	void __iomem *out = half->base;
 	u32 status, eof_addr;
+
+	if (!c)
+		return IRQ_NONE;
 
 	status = readl(out + ESP_AXI_DMA_INT_ST);
 	if (!status)
@@ -396,7 +458,8 @@ static irqreturn_t esp_axi_dma_out_irq(int irq, void *data)
 
 	if (status & ESP_AXI_DMA_OUT_DSCR_ERR)
 		dev_err_ratelimited(c->vc.chan.device->dev,
-				    "channel %u descriptor error\n", c->id);
+				    "channel %d descriptor error\n",
+				    c->vc.chan.chan_id);
 
 	spin_lock(&c->vc.lock);
 	if ((status & ESP_AXI_DMA_OUT_EOF) && c->next) {
@@ -420,9 +483,13 @@ static irqreturn_t esp_axi_dma_out_irq(int irq, void *data)
 
 static irqreturn_t esp_axi_dma_in_irq(int irq, void *data)
 {
-	struct esp_axi_dma_chan *c = data;
-	void __iomem *in = esp_axi_dma_in(c);
+	struct esp_axi_dma_half *half = data;
+	struct esp_axi_dma_chan *c = READ_ONCE(half->chan);
+	void __iomem *in = half->base;
 	u32 status;
+
+	if (!c)
+		return IRQ_NONE;
 
 	/* Under the lock: the status belongs to the transfer that is running. */
 	spin_lock(&c->vc.lock);
@@ -435,7 +502,7 @@ static irqreturn_t esp_axi_dma_in_irq(int irq, void *data)
 
 	writel(status, in + ESP_AXI_DMA_INT_CLR);
 
-	if (c->desc && c->dir == DMA_DEV_TO_MEM) {
+	if (c->desc) {
 		if (status & ~ESP_AXI_DMA_IN_SUC_EOF)
 			c->desc->failed = true;
 
@@ -453,7 +520,8 @@ static irqreturn_t esp_axi_dma_in_irq(int irq, void *data)
 
 	if (status & ESP_AXI_DMA_IN_DSCR_ERR)
 		dev_err_ratelimited(c->vc.chan.device->dev,
-				    "channel %u descriptor error\n", c->id);
+				    "channel %d descriptor error\n",
+				    c->vc.chan.chan_id);
 
 	return IRQ_HANDLED;
 }
@@ -490,7 +558,7 @@ esp_axi_dma_prep_interleaved(struct dma_chan *chan,
 	if (!rx && (xt->dir != DMA_MEM_TO_DEV || !(flags & DMA_PREP_REPEAT)))
 		return NULL;
 
-	if (c->dir != DMA_TRANS_NONE && c->dir != xt->dir)
+	if (!esp_axi_dma_get_half(c, xt->dir))
 		return NULL;
 
 	buf = rx ? xt->dst_start : xt->src_start;
@@ -537,8 +605,6 @@ esp_axi_dma_prep_interleaved(struct dma_chan *chan,
 		len -= seg;
 	}
 
-	c->dir = xt->dir;
-
 	return vchan_tx_prep(&c->vc, &desc->vd, flags);
 }
 
@@ -572,7 +638,8 @@ static int esp_axi_dma_terminate_all(struct dma_chan *chan)
 	LIST_HEAD(head);
 
 	spin_lock_irqsave(&c->vc.lock, flags);
-	esp_axi_dma_stop(c);
+	if (c->half)
+		esp_axi_dma_stop(c);
 	vchan_get_all_descriptors(&c->vc, &head);
 	list_splice_tail(&head, &c->vc.desc_terminated);
 	if (c->desc) {
@@ -603,11 +670,27 @@ static void esp_axi_dma_free_chan_resources(struct dma_chan *chan)
 	vchan_synchronize(&c->vc);
 	vchan_free_chan_resources(&c->vc);
 
-	writel(ESP_AXI_DMA_PERI_SEL_NONE,
-	       (c->dir == DMA_DEV_TO_MEM ? esp_axi_dma_in(c) :
-					   esp_axi_dma_out(c)) +
-	       ESP_AXI_DMA_PERI_SEL);
-	c->dir = DMA_TRANS_NONE;
+	esp_axi_dma_put_half(c);
+}
+
+static int esp_axi_dma_init_half(struct platform_device *pdev,
+				 struct esp_axi_dma_half *half,
+				 const char *name, irq_handler_t handler)
+{
+	struct device *dev = &pdev->dev;
+	int ret;
+
+	writel(0, half->base + ESP_AXI_DMA_INT_ENA);
+
+	half->irq = platform_get_irq_byname(pdev, name);
+	if (half->irq < 0)
+		return half->irq;
+
+	ret = devm_request_irq(dev, half->irq, handler, 0, dev_name(dev), half);
+	if (ret)
+		return dev_err_probe(dev, ret, "failed to request %s\n", name);
+
+	return 0;
 }
 
 static struct dma_chan *esp_axi_dma_xlate(struct of_phandle_args *spec,
@@ -697,45 +780,35 @@ static int esp_axi_dma_probe(struct platform_device *pdev)
 	ddev->dev = dev;
 	INIT_LIST_HEAD(&ddev->channels);
 
+	spin_lock_init(&adma->lock);
+
 	for (i = 0; i < ESP_AXI_DMA_NR_CHANS; i++) {
 		struct esp_axi_dma_chan *c = &adma->chans[i];
-		char name[8];
-		int irq;
 
-		c->id = i;
 		c->periph = ESP_AXI_DMA_PERI_SEL_NONE;
 		c->dir = DMA_TRANS_NONE;
 		c->vc.desc_free = esp_axi_dma_desc_free;
 		vchan_init(&c->vc, ddev);
+	}
 
-		writel(0, adma->base + ESP_AXI_DMA_IN_CH(i) +
-			  ESP_AXI_DMA_INT_ENA);
-		writel(ESP_AXI_DMA_IN_INT_ALL,
-		       adma->base + ESP_AXI_DMA_IN_CH(i) + ESP_AXI_DMA_INT_CLR);
-		writel(0, adma->base + ESP_AXI_DMA_OUT_CH(i) +
-			  ESP_AXI_DMA_INT_ENA);
+	for (i = 0; i < ESP_AXI_DMA_NR_PAIRS; i++) {
+		char name[8];
 
+		adma->tx[i].base = adma->base + ESP_AXI_DMA_OUT_CH(i);
 		snprintf(name, sizeof(name), "out%u", i);
-		irq = platform_get_irq_byname(pdev, name);
-		if (irq < 0)
-			return irq;
-
-		ret = devm_request_irq(dev, irq, esp_axi_dma_out_irq, 0,
-				       dev_name(dev), c);
+		ret = esp_axi_dma_init_half(pdev, &adma->tx[i], name,
+					    esp_axi_dma_out_irq);
 		if (ret)
-			return dev_err_probe(dev, ret,
-					     "failed to request %s\n", name);
+			return ret;
 
+		adma->rx[i].base = adma->base + ESP_AXI_DMA_IN_CH(i);
+		writel(ESP_AXI_DMA_IN_INT_ALL,
+		       adma->rx[i].base + ESP_AXI_DMA_INT_CLR);
 		snprintf(name, sizeof(name), "in%u", i);
-		irq = platform_get_irq_byname(pdev, name);
-		if (irq < 0)
-			return irq;
-
-		ret = devm_request_irq(dev, irq, esp_axi_dma_in_irq, 0,
-				       dev_name(dev), c);
+		ret = esp_axi_dma_init_half(pdev, &adma->rx[i], name,
+					    esp_axi_dma_in_irq);
 		if (ret)
-			return dev_err_probe(dev, ret,
-					     "failed to request %s\n", name);
+			return ret;
 	}
 
 	dma_cap_set(DMA_SLAVE, ddev->cap_mask);
