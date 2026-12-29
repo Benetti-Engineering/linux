@@ -128,6 +128,8 @@ static int inno_hdmi_rockchip_bind(struct device *dev, struct device *master, vo
 	dev_set_drvdata(dev, hdmi);
 
 	hdmi->base = inno_hdmi_bind(dev, encoder, plat_data);
+	if (IS_ERR(hdmi->base))
+		return PTR_ERR(hdmi->base);
 
 	connector = drm_bridge_connector_init(drm, encoder);
 	if (IS_ERR(connector)) {
