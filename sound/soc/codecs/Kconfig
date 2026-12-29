@@ -205,6 +205,7 @@ config SND_SOC_ALL_CODECS
 	imply SND_SOC_PCM6240
 	imply SND_SOC_PEB2466
 	imply SND_SOC_PM4125_SDW
+	imply SND_SOC_RK3128
 	imply SND_SOC_RK3308
 	imply SND_SOC_RK3328
 	imply SND_SOC_RK817
@@ -1745,6 +1746,20 @@ config SND_SOC_PM4125_SDW
 	  The PMIC PM4125 has an in-built audio codec IC used with SoCs
 	  like QCM2290, and it is connected via soundwire and SPMI.
 	  To compile this codec driver say Y or m.
+
+config SND_SOC_RK3128
+	tristate "Rockchip RK3128 audio CODEC"
+	depends on ARCH_ROCKCHIP || COMPILE_TEST
+	select REGMAP_MMIO
+	help
+	  This is a device driver for the audio codec embedded in the
+	  Rockchip RK3128 SoC.
+
+	  It has a stereo DAC with headphone outputs, and a stereo ADC with
+	  microphone and line inputs.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called snd-soc-rk3128.
 
 config SND_SOC_RK3308
 	tristate "Rockchip RK3308 audio CODEC"
