@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 // Copyright (C) 2024-2025 Arm Limited
-// Arm DMA-350 driver
+// Arm DMA-350/DMA-250 driver
 
 #include <linux/bitfield.h>
 #include <linux/bitops.h>
@@ -32,6 +32,7 @@
 
 #define NSEC_CTRL		0x0c
 #define INTREN_ANYCHINTR_EN	BIT(0)
+#define NSEC_CNTXBASE		0x10
 
 #define DMAINFO			0x0f00
 
@@ -43,12 +44,16 @@
 #define DMA_BUILDCFG1		0xb4
 #define DMA_CFG_NUM_TRIGGER_IN	GENMASK(8, 0)
 
+#define DMA_BUILDCFG2		0xb8
+#define DMA_CFG_HAS_TZ		BIT(8)
+
 #define IIDR			0xc8
 #define IIDR_PRODUCTID		GENMASK(31, 20)
 #define IIDR_VARIANT		GENMASK(19, 16)
 #define IIDR_REVISION		GENMASK(15, 12)
 #define IIDR_IMPLEMENTER	GENMASK(11, 0)
 
+#define PRODUCTID_DMA250	0x250
 #define PRODUCTID_DMA350	0x3a0
 #define IMPLEMENTER_ARM		0x43b
 
@@ -67,6 +72,9 @@
 
 /* Bound atomic preparation work and command metadata. */
 #define D350_MAX_CMDS		256
+
+/* DMA-250 saves the state of each channel in memory, per security state. */
+#define D250_CNTX_SIZE		64
 
 #define CH_STATUS		0x04
 #define CH_STAT_RESUMEWAIT	BIT(21)
@@ -151,6 +159,7 @@
 #define CH_CFG_HAS_TRIGSEL	BIT(7)
 #define CH_CFG_HAS_TRIGIN	BIT(5)
 #define CH_CFG_HAS_WRAP		BIT(1)
+#define CH_CFG_HAS_XSIZEHI	BIT(0)
 
 
 #define LINK_REGCLEAR		BIT(0)
@@ -171,6 +180,8 @@
 #define LINK_AUTOCFG		BIT(29)
 #define LINK_LINKADDR		BIT(30)
 #define LINK_LINKADDRHI		BIT(31)
+#define LINK_HI_REGS		(LINK_SRCADDRHI | LINK_DESADDRHI | \
+				 LINK_XSIZEHI | LINK_LINKADDRHI)
 
 
 enum ch_ctrl_donetype {
@@ -279,7 +290,9 @@ struct d350_chan {
 	u32 req;
 	u8 tsz;
 	bool has_trig;
+	bool has_trigsel;
 	bool has_wrap;
+	bool has_xsizehi;
 	bool coherent;
 	struct dma_pool *cmd_pool;
 	struct dma_slave_config config;
@@ -290,6 +303,8 @@ struct d350 {
 	struct dma_device dma;
 	int nchan;
 	int nreq;
+	/* DMA-250: no high address/size registers, fixed channel triggers */
+	bool is_d250;
 	struct d350_chan channels[] __counted_by(nchan);
 };
 
@@ -306,6 +321,67 @@ static inline struct d350 *d350_chan_to_dmac(struct d350_chan *dch)
 static inline struct d350_desc *to_d350_desc(struct virt_dma_desc *vd)
 {
 	return container_of(vd, struct d350_desc, vd);
+}
+
+static inline bool d350_has_hi_regs(struct d350_chan *dch)
+{
+	return !d350_chan_to_dmac(dch)->is_d250;
+}
+
+/*
+ * Without XSIZEHI, a command moves at most 64Ki - 1 units. DMA-250 command
+ * links never carry XSIZEHI, so the limit applies to all of its channels.
+ */
+static inline u32 d350_xsize_max(struct d350_chan *dch)
+{
+	return dch->has_xsizehi && d350_has_hi_regs(dch) ? U32_MAX : U16_MAX;
+}
+
+/*
+ * Write a slave command where the hardware fetches it. On DMA-250 the
+ * high address and size registers do not exist, so the command link
+ * carries no words for them.
+ */
+static void d350_store_slave_cmd(struct d350_chan *dch, void *buf,
+				 const struct d350_slave_cmd *cmd)
+{
+	__le32 *w = buf;
+
+	if (d350_has_hi_regs(dch)) {
+		memcpy(buf, cmd, sizeof(*cmd));
+		return;
+	}
+
+	*w++ = cmd->header & ~cpu_to_le32(LINK_HI_REGS);
+	*w++ = cmd->ctrl;
+	*w++ = cpu_to_le32(lower_32_bits(le64_to_cpu(cmd->src_addr)));
+	*w++ = cpu_to_le32(lower_32_bits(le64_to_cpu(cmd->dst_addr)));
+	*w++ = cmd->xsize;
+	*w++ = cmd->src_transcfg;
+	*w++ = cmd->dst_transcfg;
+	*w++ = cmd->xaddrinc;
+	*w++ = cmd->trigincfg;
+	*w = cpu_to_le32(lower_32_bits(le64_to_cpu(cmd->link_addr)));
+}
+
+static void d350_store_bridge_cmd(struct d350_chan *dch, void *buf,
+				  dma_addr_t next)
+{
+	struct d350_bridge_cmd *bridge = buf;
+	__le32 *w = buf;
+
+	if (d350_has_hi_regs(dch)) {
+		/* No transfer, trigger, count update, or extra DONE event. */
+		bridge->header = cpu_to_le32(LINK_CTRL | LINK_LINKADDR |
+					     LINK_LINKADDRHI);
+		bridge->ctrl = 0;
+		bridge->link_addr = cpu_to_le64(next | CH_LINKADDR_EN);
+		return;
+	}
+
+	*w++ = cpu_to_le32(LINK_CTRL | LINK_LINKADDR);
+	*w++ = 0;
+	*w = cpu_to_le32(lower_32_bits(next) | CH_LINKADDR_EN);
 }
 
 static void d350_free_cmds(struct d350_chan *dch, struct d350_desc *desc)
@@ -465,6 +541,9 @@ static struct dma_chan *d350_of_xlate(struct of_phandle_args *dma_spec,
 		dch = to_d350_chan(candidate);
 		if (!dch->has_trig)
 			continue;
+		/* Without TRIGSEL, trigger input n is wired to channel n. */
+		if (!dch->has_trigsel && dch - dmac->channels != req)
+			continue;
 
 		chan = dma_get_slave_channel(candidate);
 		if (chan) {
@@ -552,8 +631,9 @@ static void d350_fill_slave_cmd(struct d350_chan *dch, struct d350_desc *desc,
 
 	trigcfg = FIELD_PREP(CH_TRIGINCFG_BLKSIZE, maxburst - 1) |
 		  FIELD_PREP(CH_TRIGINCFG_MODE, CH_TRIGINCFG_MODE_DMA_FC) |
-		  FIELD_PREP(CH_TRIGINCFG_TYPE, CH_TRIGINCFG_TYPE_HW) |
-		  FIELD_PREP(CH_TRIGINCFG_SEL, dch->req);
+		  FIELD_PREP(CH_TRIGINCFG_TYPE, CH_TRIGINCFG_TYPE_HW);
+	if (dch->has_trigsel)
+		trigcfg |= FIELD_PREP(CH_TRIGINCFG_SEL, dch->req);
 
 	header = LINK_CTRL | LINK_SRCADDR | LINK_SRCADDRHI | LINK_DESADDR |
 		 LINK_DESADDRHI | LINK_XSIZE | LINK_XSIZEHI | LINK_SRCTRANSCFG |
@@ -653,7 +733,7 @@ d350_prep_slave_sg(struct dma_chan *dchan, struct scatterlist *sgl,
 	for_each_sg(sgl, sg, sg_len, i) {
 		size_t len = sg_dma_len(sg);
 
-		if (!len || (len >> __ffs(width)) > U32_MAX ||
+		if (!len || (len >> __ffs(width)) > d350_xsize_max(dch) ||
 		    !IS_ALIGNED(len | sg_dma_address(sg) | dev_dma_addr, width) ||
 		    check_add_overflow(bytes, len, &bytes) || bytes > U32_MAX)
 			goto err_unmap;
@@ -670,7 +750,7 @@ d350_prep_slave_sg(struct dma_chan *dchan, struct scatterlist *sgl,
 
 	for_each_sg(sgl, sg, sg_len, i) {
 		struct d350_hw_cmd *hw = &desc->cmds[i];
-		struct d350_slave_cmd *cmd = i ? hw->cmd : &desc->slave;
+		struct d350_slave_cmd cmd;
 		size_t len = sg_dma_len(sg);
 		bool link = i + 1 < sg_len;
 
@@ -678,19 +758,18 @@ d350_prep_slave_sg(struct dma_chan *dchan, struct scatterlist *sgl,
 		hw->mem = sg_dma_address(sg);
 		hw->len = len;
 		hw->residue = bytes;
-		d350_fill_slave_cmd(dch, desc, cmd, hw->mem, dev_dma_addr,
+		d350_fill_slave_cmd(dch, desc, &cmd, hw->mem, dev_dma_addr,
 				    len, link, link ? hw->bridge_dma : 0,
 				    direction, width, maxburst, link ?
 				    CH_CTRL_DONETYPE_NONE : CH_CTRL_DONETYPE_CMD);
-		if (link) {
-			dma_addr_t next = desc->cmds[i + 1].dma;
-
-			/* No transfer, trigger, count update, or extra DONE event. */
-			hw->bridge->header = cpu_to_le32(LINK_CTRL |
-					LINK_LINKADDR | LINK_LINKADDRHI);
-			hw->bridge->ctrl = 0;
-			hw->bridge->link_addr = cpu_to_le64(next | CH_LINKADDR_EN);
-		}
+		/* The first command is loaded directly from CPU memory. */
+		if (i)
+			d350_store_slave_cmd(dch, hw->cmd, &cmd);
+		else
+			desc->slave = cmd;
+		if (link)
+			d350_store_bridge_cmd(dch, hw->bridge,
+					      desc->cmds[i + 1].dma);
 	}
 	if (d350_build_phases(desc))
 		goto err_free;
@@ -732,7 +811,8 @@ d350_prep_dma_cyclic(struct dma_chan *dchan, dma_addr_t buf_addr,
 		return NULL;
 	if (d350_slave_params(dch, &setup, &dev_dma_addr, &width, &maxburst))
 		return NULL;
-	if (!IS_ALIGNED(buf_addr | dev_dma_addr | period_len, width))
+	if (!IS_ALIGNED(buf_addr | dev_dma_addr | period_len, width) ||
+	    (period_len >> __ffs(width)) > d350_xsize_max(dch))
 		goto err_unmap;
 
 	desc = d350_alloc_desc(dch, periods, true);
@@ -751,12 +831,15 @@ d350_prep_dma_cyclic(struct dma_chan *dchan, dma_addr_t buf_addr,
 	for (period = 0; period < periods; period++) {
 		dma_addr_t mem = buf_addr + period * period_len;
 		dma_addr_t next = desc->cmds[(period + 1) % periods].dma;
+		struct d350_slave_cmd cmd;
 
-		d350_fill_slave_cmd(dch, desc, desc->cmds[period].cmd, mem,
+		d350_fill_slave_cmd(dch, desc, &cmd, mem,
 				    dev_dma_addr, period_len, true, next,
 				    direction, width, maxburst, donetype);
+		d350_store_slave_cmd(dch, desc->cmds[period].cmd, &cmd);
+		if (!period)
+			desc->slave = cmd;
 	}
-	desc->slave = *desc->cmds[0].cmd;
 
 	return vchan_tx_prep(&dch->vc, &desc->vd, flags);
 
@@ -773,13 +856,18 @@ static struct dma_async_tx_descriptor *d350_prep_memcpy(struct dma_chan *chan,
 	u16 xsize;
 	u16 xsizehi;
 	u32 *cmd;
+	u8 tsz;
+
+	tsz = __ffs(len | dest | src | (1 << dch->tsz));
+	if (!len || (len >> tsz) > d350_xsize_max(dch))
+		return NULL;
 
 	desc = d350_alloc_desc(dch, 0, false);
 	if (!desc)
 		return NULL;
 
 	desc->bytes = len;
-	desc->tsz = __ffs(len | dest | src | (1 << dch->tsz));
+	desc->tsz = tsz;
 	xsize = lower_16_bits(len >> desc->tsz);
 	xsizehi = upper_16_bits(len >> desc->tsz);
 
@@ -814,13 +902,18 @@ static struct dma_async_tx_descriptor *d350_prep_memset(struct dma_chan *chan,
 	u16 xsize;
 	u16 xsizehi;
 	u32 *cmd;
+	u8 tsz;
+
+	tsz = __ffs(len | dest | (1 << dch->tsz));
+	if (!len || (len >> tsz) > d350_xsize_max(dch))
+		return NULL;
 
 	desc = d350_alloc_desc(dch, 0, false);
 	if (!desc)
 		return NULL;
 
 	desc->bytes = len;
-	desc->tsz = __ffs(len | dest | (1 << dch->tsz));
+	desc->tsz = tsz;
 	xsize = lower_16_bits(len >> desc->tsz);
 	xsizehi = upper_16_bits(len >> desc->tsz);
 
@@ -877,6 +970,11 @@ static u32 d350_get_residue(struct d350_chan *dch)
 {
 	u32 res, xsize, xsizehi, hi_new;
 	int retries = 3; /* 1st time unlucky, 2nd improbable, 3rd just broken */
+
+	if (!dch->has_xsizehi) {
+		xsize = readl_relaxed(dch->base + CH_XSIZE);
+		return FIELD_GET(CH_XY_DES, xsize) << dch->desc->tsz;
+	}
 
 	hi_new = readl_relaxed(dch->base + CH_XSIZEHI);
 	do {
@@ -1059,6 +1157,7 @@ static enum dma_status d350_tx_status(struct dma_chan *chan, dma_cookie_t cookie
 
 static void d350_load_mem_cmd(struct d350_chan *dch)
 {
+	bool hi = d350_has_hi_regs(dch);
 	u32 *reg;
 	u32 hdr;
 
@@ -1071,16 +1170,25 @@ static void d350_load_mem_cmd(struct d350_chan *dch)
 		writel_relaxed(*reg++, dch->base + CH_CTRL);
 	if (hdr & LINK_SRCADDR)
 		writel_relaxed(*reg++, dch->base + CH_SRCADDR);
-	if (hdr & LINK_SRCADDRHI)
-		writel_relaxed(*reg++, dch->base + CH_SRCADDRHI);
+	if (hdr & LINK_SRCADDRHI) {
+		if (hi)
+			writel_relaxed(*reg, dch->base + CH_SRCADDRHI);
+		reg++;
+	}
 	if (hdr & LINK_DESADDR)
 		writel_relaxed(*reg++, dch->base + CH_DESADDR);
-	if (hdr & LINK_DESADDRHI)
-		writel_relaxed(*reg++, dch->base + CH_DESADDRHI);
+	if (hdr & LINK_DESADDRHI) {
+		if (hi)
+			writel_relaxed(*reg, dch->base + CH_DESADDRHI);
+		reg++;
+	}
 	if (hdr & LINK_XSIZE)
 		writel_relaxed(*reg++, dch->base + CH_XSIZE);
-	if (hdr & LINK_XSIZEHI)
-		writel_relaxed(*reg++, dch->base + CH_XSIZEHI);
+	if (hdr & LINK_XSIZEHI) {
+		if (dch->has_xsizehi)
+			writel_relaxed(*reg, dch->base + CH_XSIZEHI);
+		reg++;
+	}
 	if (hdr & LINK_SRCTRANSCFG)
 		writel_relaxed(*reg++, dch->base + CH_SRCTRANSCFG);
 	if (hdr & LINK_DESTRANSCFG)
@@ -1097,14 +1205,18 @@ static void d350_load_mem_cmd(struct d350_chan *dch)
 		writel_relaxed(*reg++, dch->base + CH_AUTOCFG);
 	if (hdr & LINK_LINKADDR)
 		writel_relaxed(*reg++, dch->base + CH_LINKADDR);
-	if (hdr & LINK_LINKADDRHI)
-		writel_relaxed(*reg++, dch->base + CH_LINKADDRHI);
+	if (hdr & LINK_LINKADDRHI) {
+		if (hi)
+			writel_relaxed(*reg, dch->base + CH_LINKADDRHI);
+		reg++;
+	}
 }
 
 static void d350_write_addr(struct d350_chan *dch, u32 reg, u64 addr)
 {
 	writel_relaxed(lower_32_bits(addr), dch->base + reg);
-	writel_relaxed(upper_32_bits(addr), dch->base + reg + sizeof(u32));
+	if (d350_has_hi_regs(dch))
+		writel_relaxed(upper_32_bits(addr), dch->base + reg + sizeof(u32));
 }
 
 static void d350_load_slave_cmd(struct d350_chan *dch)
@@ -1120,7 +1232,8 @@ static void d350_load_slave_cmd(struct d350_chan *dch)
 	d350_write_addr(dch, CH_SRCADDR, le64_to_cpu(cmd->src_addr));
 	d350_write_addr(dch, CH_DESADDR, le64_to_cpu(cmd->dst_addr));
 	writel_relaxed(le32_to_cpu(cmd->xsize), dch->base + CH_XSIZE);
-	writel_relaxed(le32_to_cpu(cmd->xsizehi), dch->base + CH_XSIZEHI);
+	if (dch->has_xsizehi)
+		writel_relaxed(le32_to_cpu(cmd->xsizehi), dch->base + CH_XSIZEHI);
 	writel_relaxed(le32_to_cpu(cmd->src_transcfg), dch->base + CH_SRCTRANSCFG);
 	writel_relaxed(le32_to_cpu(cmd->dst_transcfg), dch->base + CH_DESTRANSCFG);
 	writel_relaxed(le32_to_cpu(cmd->xaddrinc), dch->base + CH_XADDRINC);
@@ -1273,9 +1386,10 @@ static int d350_probe(struct platform_device *pdev)
 	struct clk *clk;
 	struct d350 *dmac;
 	void __iomem *base;
-	u32 reg;
+	u32 reg, product;
 	int ret, nchan, dw, aw, r, p;
-	bool coherent, memset;
+	bool coherent, memset, is_d250;
+	bool xsizehi = true;
 
 	clk = devm_clk_get_optional_enabled(dev, NULL);
 	if (IS_ERR(clk))
@@ -1294,14 +1408,19 @@ static int d350_probe(struct platform_device *pdev)
 	reg = readl_relaxed(base + DMAINFO + IIDR);
 	r = FIELD_GET(IIDR_VARIANT, reg);
 	p = FIELD_GET(IIDR_REVISION, reg);
+	product = FIELD_GET(IIDR_PRODUCTID, reg);
 	if (FIELD_GET(IIDR_IMPLEMENTER, reg) != IMPLEMENTER_ARM ||
-	    FIELD_GET(IIDR_PRODUCTID, reg) != PRODUCTID_DMA350)
-		return dev_err_probe(dev, -ENODEV, "Not a DMA-350!");
+	    (product != PRODUCTID_DMA350 && product != PRODUCTID_DMA250))
+		return dev_err_probe(dev, -ENODEV, "Not a DMA-350 or DMA-250!");
+	is_d250 = product == PRODUCTID_DMA250;
 
 	reg = readl_relaxed(base + DMAINFO + DMA_BUILDCFG0);
 	nchan = FIELD_GET(DMA_CFG_NUM_CHANNELS, reg) + 1;
 	dw = 1 << FIELD_GET(DMA_CFG_DATA_WIDTH, reg);
 	aw = FIELD_GET(DMA_CFG_ADDR_WIDTH, reg) + 1;
+	/* DMA-250 has no high address registers. */
+	if (is_d250)
+		aw = min(aw, 32);
 
 	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(aw));
 	if (ret)
@@ -1313,12 +1432,33 @@ static int d350_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	dmac->nchan = nchan;
+	dmac->is_d250 = is_d250;
 
-	reg = readl_relaxed(base + DMAINFO + DMA_BUILDCFG1);
-	dmac->nreq = min_t(u32, FIELD_GET(DMA_CFG_NUM_TRIGGER_IN, reg),
-			   FIELD_MAX(CH_TRIGINCFG_SEL) + 1);
+	if (is_d250) {
+		dma_addr_t cntx_dma;
+		size_t cntx_size;
+		void *cntx;
 
-	dev_dbg(dev, "DMA-350 r%dp%d with %d channels, %d requests\n", r, p, dmac->nchan, dmac->nreq);
+		/* Channel state is saved per channel, twice with TrustZone. */
+		reg = readl_relaxed(base + DMAINFO + DMA_BUILDCFG2);
+		cntx_size = nchan * D250_CNTX_SIZE *
+			    (reg & DMA_CFG_HAS_TZ ? 2 : 1);
+		cntx = dmam_alloc_coherent(dev, cntx_size, &cntx_dma, GFP_KERNEL);
+		if (!cntx)
+			return -ENOMEM;
+		writel_relaxed(lower_32_bits(cntx_dma),
+			       base + DMANSECCTRL + NSEC_CNTXBASE);
+
+		/* Each channel has its own trigger input, selected by number. */
+		dmac->nreq = nchan;
+	} else {
+		reg = readl_relaxed(base + DMAINFO + DMA_BUILDCFG1);
+		dmac->nreq = min_t(u32, FIELD_GET(DMA_CFG_NUM_TRIGGER_IN, reg),
+				   FIELD_MAX(CH_TRIGINCFG_SEL) + 1);
+	}
+
+	dev_dbg(dev, "DMA-%s r%dp%d with %d channels, %d requests\n",
+		is_d250 ? "250" : "350", r, p, dmac->nchan, dmac->nreq);
 
 	dmac->dma.dev = dev;
 	for (int i = min(dw, 16); i > 0; i /= 2) {
@@ -1367,11 +1507,14 @@ static int d350_probe(struct platform_device *pdev)
 					     "Failed to get IRQ for channel %d\n", i);
 
 		dch->has_wrap = FIELD_GET(CH_CFG_HAS_WRAP, reg);
-		dch->has_trig = FIELD_GET(CH_CFG_HAS_TRIGIN, reg) &
-				FIELD_GET(CH_CFG_HAS_TRIGSEL, reg);
+		dch->has_xsizehi = FIELD_GET(CH_CFG_HAS_XSIZEHI, reg);
+		dch->has_trigsel = FIELD_GET(CH_CFG_HAS_TRIGSEL, reg);
+		dch->has_trig = FIELD_GET(CH_CFG_HAS_TRIGIN, reg) &&
+				(dch->has_trigsel || is_d250);
+		xsizehi &= dch->has_xsizehi && !is_d250;
 
-		/* Fill is a special case of Wrap */
-		memset &= dch->has_wrap;
+		/* Fill is a special case of Wrap, which DMA-250 lacks */
+		memset &= dch->has_wrap && !is_d250;
 
 		reg = readl_relaxed(dch->base + CH_BUILDCFG0);
 		dch->tsz = FIELD_GET(CH_CFG_DATA_WIDTH, reg);
@@ -1399,6 +1542,10 @@ static int d350_probe(struct platform_device *pdev)
 						BIT(DMA_DEV_TO_MEM);
 		}
 	}
+
+	/* Clients splitting buffers must respect the smallest size limit. */
+	if (!xsizehi)
+		dma_set_max_seg_size(dev, U16_MAX);
 
 	if (memset) {
 		dma_cap_set(DMA_MEMSET, dmac->dma.cap_mask);
@@ -1438,5 +1585,5 @@ static struct platform_driver d350_driver = {
 module_platform_driver(d350_driver);
 
 MODULE_AUTHOR("Robin Murphy <robin.murphy@arm.com>");
-MODULE_DESCRIPTION("Arm DMA-350 driver");
+MODULE_DESCRIPTION("Arm DMA-350/DMA-250 driver");
 MODULE_LICENSE("GPL v2");
