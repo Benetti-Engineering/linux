@@ -13,11 +13,20 @@
  * selected per half and there is no FIFO address to program: the request
  * line also carries the data.
  *
- * Only the transmit halves are driven, and only with repeated transfers
+ * A channel is one pair, used in the direction of its first transfer.
+ *
+ * The transmit halves are only driven with repeated transfers
  * (DMA_PREP_REPEAT), which is what the LCD controller needs to scan a frame
  * buffer out: the descriptors of a transfer form a ring. A transfer
  * submitted with DMA_PREP_LOAD_EOT replaces the running one at the end of a
  * pass, by pointing the last descriptor of the running ring at the new one.
+ *
+ * On the receive halves a transfer ends when the peripheral says so, which
+ * the camera controller does at the end of a frame, and it may then be
+ * shorter than its buffer: the residue is reported with the result. Each
+ * transfer starts the half again, so the first byte after the end goes to
+ * the start of a buffer. A repeated transfer is started again and again
+ * until one submitted with DMA_PREP_LOAD_EOT is there to replace it.
  */
 
 #include <linux/bitfield.h>
@@ -51,6 +60,10 @@
 #define ESP_AXI_DMA_PERI_SEL_MASK	GENMASK(5, 0)
 #define ESP_AXI_DMA_PERI_SEL_NONE	0x3f
 
+#define ESP_AXI_DMA_IN_SUC_EOF		BIT(1)
+#define ESP_AXI_DMA_IN_DSCR_ERR		BIT(3)
+#define ESP_AXI_DMA_IN_DSCR_EMPTY	BIT(4)
+#define ESP_AXI_DMA_IN_FIFO_OVF		(BIT(5) | BIT(7) | BIT(9))
 #define ESP_AXI_DMA_IN_INT_ALL		GENMASK(10, 0)
 
 #define ESP_AXI_DMA_OUT_EOF		BIT(1)
@@ -68,6 +81,17 @@
 #define ESP_AXI_DMA_OUTLINK_START	BIT(1)
 #define ESP_AXI_DMA_OUT_LINK2		0x24
 #define ESP_AXI_DMA_OUT_EOF_DES_ADDR	0x2c
+
+/* Registers of a receive half */
+#define ESP_AXI_DMA_IN_CONF0		0x10
+#define ESP_AXI_DMA_IN_RST		BIT(0)
+#define ESP_AXI_DMA_IN_BURST_SIZE_SEL	GENMASK(6, 4)
+#define ESP_AXI_DMA_IN_BURST_64		3
+#define ESP_AXI_DMA_INDSCR_BURST_EN	BIT(9)
+#define ESP_AXI_DMA_IN_LINK1		0x20
+#define ESP_AXI_DMA_INLINK_STOP		BIT(1)
+#define ESP_AXI_DMA_INLINK_START	BIT(2)
+#define ESP_AXI_DMA_IN_LINK2		0x24
 
 /* Address space the controller may access */
 #define ESP_AXI_DMA_INTR_MEM_START_ADDR	0x27c
@@ -110,13 +134,18 @@ struct esp_axi_dma_desc {
 	struct esp_axi_dma_lli *lli;
 	dma_addr_t phys;
 	unsigned int nr_lli;
+	size_t len;
+	/* Receive only: the pass that is running lost data */
+	bool failed;
 };
 
 struct esp_axi_dma_chan {
 	struct virt_dma_chan vc;
 	unsigned int id;
 	u32 periph;
-	/* The transfer the hardware repeats */
+	/* Set by the first transfer, until the channel is released */
+	enum dma_transfer_direction dir;
+	/* The transfer the hardware runs */
 	struct esp_axi_dma_desc *desc;
 	/* The transfer the hardware was told to move to, until it gets there */
 	struct esp_axi_dma_desc *next;
@@ -149,15 +178,38 @@ static void __iomem *esp_axi_dma_out(struct esp_axi_dma_chan *c)
 	return to_esp_axi_dma(c)->base + ESP_AXI_DMA_OUT_CH(c->id);
 }
 
+static void __iomem *esp_axi_dma_in(struct esp_axi_dma_chan *c)
+{
+	return to_esp_axi_dma(c)->base + ESP_AXI_DMA_IN_CH(c->id);
+}
+
 static dma_addr_t esp_axi_dma_last_lli(struct esp_axi_dma_desc *desc)
 {
 	return desc->phys + (desc->nr_lli - 1) * sizeof(*desc->lli);
+}
+
+static void esp_axi_dma_rx_stop(struct esp_axi_dma_chan *c)
+{
+	void __iomem *in = esp_axi_dma_in(c);
+	u32 conf0;
+
+	writel(0, in + ESP_AXI_DMA_INT_ENA);
+	writel(ESP_AXI_DMA_INLINK_STOP, in + ESP_AXI_DMA_IN_LINK1);
+	conf0 = readl(in + ESP_AXI_DMA_IN_CONF0);
+	writel(conf0 | ESP_AXI_DMA_IN_RST, in + ESP_AXI_DMA_IN_CONF0);
+	writel(conf0, in + ESP_AXI_DMA_IN_CONF0);
+	writel(ESP_AXI_DMA_IN_INT_ALL, in + ESP_AXI_DMA_INT_CLR);
 }
 
 static void esp_axi_dma_stop(struct esp_axi_dma_chan *c)
 {
 	void __iomem *out = esp_axi_dma_out(c);
 	u32 conf0;
+
+	if (c->dir == DMA_DEV_TO_MEM) {
+		esp_axi_dma_rx_stop(c);
+		return;
+	}
 
 	writel(0, out + ESP_AXI_DMA_INT_ENA);
 	writel(ESP_AXI_DMA_OUTLINK_STOP, out + ESP_AXI_DMA_OUT_LINK1);
@@ -196,12 +248,104 @@ static void esp_axi_dma_start(struct esp_axi_dma_chan *c)
 }
 
 /*
- * Take the next issued transfer. An idle channel starts it. A running one
- * moves to it at the end of the current pass, if the transfer asks for that,
- * and one move at a time: the hardware reads descriptors ahead, so the
- * running ring may go round once more before the new one is reached. The end
- * of frame interrupt, which names the descriptor it comes from, tells when
- * that happened; it is only enabled while a move is pending.
+ * Receive into the buffer of c->desc from its start. The half is stopped and
+ * reset first, as the vendor driver does between two frames: what is left of
+ * the previous transfer is dropped. The hardware writes the number of bytes
+ * it stored to each descriptor, which is cleared here.
+ */
+static void esp_axi_dma_rx_start(struct esp_axi_dma_chan *c)
+{
+	struct esp_axi_dma_desc *desc = c->desc;
+	void __iomem *in = esp_axi_dma_in(c);
+	unsigned int i;
+	u32 conf0;
+
+	for (i = 0; i < desc->nr_lli; i++) {
+		u32 ctrl = le32_to_cpu(desc->lli[i].ctrl);
+
+		desc->lli[i].ctrl = cpu_to_le32((ctrl & ESP_AXI_DMA_LLI_SIZE) |
+						ESP_AXI_DMA_LLI_OWNER_DMA);
+	}
+	desc->failed = false;
+
+	conf0 = ESP_AXI_DMA_INDSCR_BURST_EN |
+		FIELD_PREP(ESP_AXI_DMA_IN_BURST_SIZE_SEL,
+			   ESP_AXI_DMA_IN_BURST_64);
+
+	writel(ESP_AXI_DMA_INLINK_STOP, in + ESP_AXI_DMA_IN_LINK1);
+	writel(conf0 | ESP_AXI_DMA_IN_RST, in + ESP_AXI_DMA_IN_CONF0);
+	writel(conf0, in + ESP_AXI_DMA_IN_CONF0);
+
+	writel(FIELD_PREP(ESP_AXI_DMA_PERI_SEL_MASK, c->periph),
+	       in + ESP_AXI_DMA_PERI_SEL);
+
+	writel(ESP_AXI_DMA_IN_INT_ALL, in + ESP_AXI_DMA_INT_CLR);
+	writel(ESP_AXI_DMA_IN_SUC_EOF | ESP_AXI_DMA_IN_DSCR_ERR |
+	       ESP_AXI_DMA_IN_DSCR_EMPTY | ESP_AXI_DMA_IN_FIFO_OVF,
+	       in + ESP_AXI_DMA_INT_ENA);
+
+	writel(lower_32_bits(desc->phys), in + ESP_AXI_DMA_IN_LINK2);
+	writel(ESP_AXI_DMA_INLINK_START, in + ESP_AXI_DMA_IN_LINK1);
+}
+
+/* What the hardware did not fill of the buffer of a receive transfer. */
+static u32 esp_axi_dma_rx_residue(struct esp_axi_dma_desc *desc)
+{
+	size_t done = 0;
+	unsigned int i;
+
+	for (i = 0; i < desc->nr_lli; i++) {
+		u32 ctrl = le32_to_cpu(desc->lli[i].ctrl);
+
+		done += FIELD_GET(ESP_AXI_DMA_LLI_LENGTH, ctrl);
+		if (ctrl & ESP_AXI_DMA_LLI_SUC_EOF)
+			break;
+	}
+
+	return desc->len - min(done, desc->len);
+}
+
+/*
+ * The peripheral ended the running receive transfer. Move to the next issued
+ * one if there is one to move to, or receive the same again if it is a
+ * repeated one, in which case nothing is reported: its buffer is overwritten.
+ */
+static void esp_axi_dma_rx_done(struct esp_axi_dma_chan *c)
+{
+	struct virt_dma_desc *vd = vchan_next_desc(&c->vc);
+	struct esp_axi_dma_desc *desc = c->desc;
+	bool repeat = desc->vd.tx.flags & DMA_PREP_REPEAT;
+
+	if (vd && repeat && !(vd->tx.flags & DMA_PREP_LOAD_EOT))
+		vd = NULL;
+
+	if (vd || !repeat) {
+		desc->vd.tx_result.result = desc->failed ?
+			DMA_TRANS_READ_FAILED : DMA_TRANS_NOERROR;
+		desc->vd.tx_result.residue = esp_axi_dma_rx_residue(desc);
+		vchan_cookie_complete(&desc->vd);
+		c->desc = NULL;
+	}
+
+	if (vd) {
+		list_del(&vd->node);
+		c->desc = to_esp_axi_dma_desc(vd);
+	}
+
+	if (c->desc)
+		esp_axi_dma_rx_start(c);
+	else
+		esp_axi_dma_rx_stop(c);
+}
+
+/*
+ * Take the next issued transfer. An idle channel starts it. A receiving one
+ * takes it when the running transfer ends. A transmitting one moves to it at
+ * the end of the current pass, if the transfer asks for that, and one move at
+ * a time: the hardware reads descriptors ahead, so the running ring may go
+ * round once more before the new one is reached. The end of frame interrupt,
+ * which names the descriptor it comes from, tells when that happened; it is
+ * only enabled while a move is pending.
  */
 static void esp_axi_dma_load(struct esp_axi_dma_chan *c)
 {
@@ -217,11 +361,14 @@ static void esp_axi_dma_load(struct esp_axi_dma_chan *c)
 	if (!c->desc) {
 		list_del(&vd->node);
 		c->desc = desc;
-		esp_axi_dma_start(c);
+		if (c->dir == DMA_DEV_TO_MEM)
+			esp_axi_dma_rx_start(c);
+		else
+			esp_axi_dma_start(c);
 		return;
 	}
 
-	if (!(vd->tx.flags & DMA_PREP_LOAD_EOT))
+	if (c->dir == DMA_DEV_TO_MEM || !(vd->tx.flags & DMA_PREP_LOAD_EOT))
 		return;
 
 	list_del(&vd->node);
@@ -271,6 +418,46 @@ static irqreturn_t esp_axi_dma_out_irq(int irq, void *data)
 	return IRQ_HANDLED;
 }
 
+static irqreturn_t esp_axi_dma_in_irq(int irq, void *data)
+{
+	struct esp_axi_dma_chan *c = data;
+	void __iomem *in = esp_axi_dma_in(c);
+	u32 status;
+
+	/* Under the lock: the status belongs to the transfer that is running. */
+	spin_lock(&c->vc.lock);
+
+	status = readl(in + ESP_AXI_DMA_INT_ST);
+	if (!status) {
+		spin_unlock(&c->vc.lock);
+		return IRQ_NONE;
+	}
+
+	writel(status, in + ESP_AXI_DMA_INT_CLR);
+
+	if (c->desc && c->dir == DMA_DEV_TO_MEM) {
+		if (status & ~ESP_AXI_DMA_IN_SUC_EOF)
+			c->desc->failed = true;
+
+		/*
+		 * A transfer also ends, as a failed one, when the half has
+		 * stopped: on a descriptor error, or with its buffer full
+		 * before the peripheral ended it.
+		 */
+		if (status & (ESP_AXI_DMA_IN_SUC_EOF | ESP_AXI_DMA_IN_DSCR_ERR |
+			      ESP_AXI_DMA_IN_DSCR_EMPTY))
+			esp_axi_dma_rx_done(c);
+	}
+
+	spin_unlock(&c->vc.lock);
+
+	if (status & ESP_AXI_DMA_IN_DSCR_ERR)
+		dev_err_ratelimited(c->vc.chan.device->dev,
+				    "channel %u descriptor error\n", c->id);
+
+	return IRQ_HANDLED;
+}
+
 static void esp_axi_dma_desc_free(struct virt_dma_desc *vd)
 {
 	struct esp_axi_dma_desc *desc = to_esp_axi_dma_desc(vd);
@@ -287,22 +474,33 @@ esp_axi_dma_prep_interleaved(struct dma_chan *chan,
 			     unsigned long flags)
 {
 	struct esp_axi_dma_chan *c = to_esp_axi_dma_chan(chan);
+	bool rx = xt->dir == DMA_DEV_TO_MEM;
 	struct esp_axi_dma_desc *desc;
-	dma_addr_t buf = xt->src_start;
 	unsigned int i;
+	dma_addr_t buf;
 	size_t len;
 
-	/* One contiguous buffer, sent to the peripheral again and again. */
-	if (xt->dir != DMA_MEM_TO_DEV || !(flags & DMA_PREP_REPEAT) ||
-	    xt->numf != 1 || xt->frame_size != 1 || !xt->sgl[0].size)
+	/*
+	 * One contiguous buffer, sent to the peripheral again and again or
+	 * filled by it.
+	 */
+	if (xt->numf != 1 || xt->frame_size != 1 || !xt->sgl[0].size)
 		return NULL;
 
+	if (!rx && (xt->dir != DMA_MEM_TO_DEV || !(flags & DMA_PREP_REPEAT)))
+		return NULL;
+
+	if (c->dir != DMA_TRANS_NONE && c->dir != xt->dir)
+		return NULL;
+
+	buf = rx ? xt->dst_start : xt->src_start;
 	len = xt->sgl[0].size;
 
 	desc = kzalloc(sizeof(*desc), GFP_NOWAIT);
 	if (!desc)
 		return NULL;
 
+	desc->len = len;
 	desc->nr_lli = DIV_ROUND_UP(len, ESP_AXI_DMA_MAX_SEG_SIZE);
 	desc->lli = dma_alloc_coherent(chan->device->dev,
 				       desc->nr_lli * sizeof(*desc->lli),
@@ -319,19 +517,27 @@ esp_axi_dma_prep_interleaved(struct dma_chan *chan,
 		u32 ctrl;
 
 		ctrl = FIELD_PREP(ESP_AXI_DMA_LLI_SIZE, seg) |
-		       FIELD_PREP(ESP_AXI_DMA_LLI_LENGTH, seg) |
 		       ESP_AXI_DMA_LLI_OWNER_DMA;
-		if (!next)
-			ctrl |= ESP_AXI_DMA_LLI_SUC_EOF;
+		if (!rx) {
+			ctrl |= FIELD_PREP(ESP_AXI_DMA_LLI_LENGTH, seg);
+			if (!next)
+				ctrl |= ESP_AXI_DMA_LLI_SUC_EOF;
+		}
 
 		lli->ctrl = cpu_to_le32(ctrl);
 		lli->buf = cpu_to_le32(lower_32_bits(buf));
-		lli->next = cpu_to_le32(lower_32_bits(desc->phys +
-						      next * sizeof(*lli)));
+		/* A ring to send from, a list that ends to receive into. */
+		if (rx && !next)
+			lli->next = 0;
+		else
+			lli->next = cpu_to_le32(lower_32_bits(desc->phys +
+							      next * sizeof(*lli)));
 
 		buf += seg;
 		len -= seg;
 	}
+
+	c->dir = xt->dir;
 
 	return vchan_tx_prep(&c->vc, &desc->vd, flags);
 }
@@ -398,7 +604,10 @@ static void esp_axi_dma_free_chan_resources(struct dma_chan *chan)
 	vchan_free_chan_resources(&c->vc);
 
 	writel(ESP_AXI_DMA_PERI_SEL_NONE,
-	       esp_axi_dma_out(c) + ESP_AXI_DMA_PERI_SEL);
+	       (c->dir == DMA_DEV_TO_MEM ? esp_axi_dma_in(c) :
+					   esp_axi_dma_out(c)) +
+	       ESP_AXI_DMA_PERI_SEL);
+	c->dir = DMA_TRANS_NONE;
 }
 
 static struct dma_chan *esp_axi_dma_xlate(struct of_phandle_args *spec,
@@ -495,10 +704,10 @@ static int esp_axi_dma_probe(struct platform_device *pdev)
 
 		c->id = i;
 		c->periph = ESP_AXI_DMA_PERI_SEL_NONE;
+		c->dir = DMA_TRANS_NONE;
 		c->vc.desc_free = esp_axi_dma_desc_free;
 		vchan_init(&c->vc, ddev);
 
-		/* The receive halves are not used: keep them quiet. */
 		writel(0, adma->base + ESP_AXI_DMA_IN_CH(i) +
 			  ESP_AXI_DMA_INT_ENA);
 		writel(ESP_AXI_DMA_IN_INT_ALL,
@@ -512,6 +721,17 @@ static int esp_axi_dma_probe(struct platform_device *pdev)
 			return irq;
 
 		ret = devm_request_irq(dev, irq, esp_axi_dma_out_irq, 0,
+				       dev_name(dev), c);
+		if (ret)
+			return dev_err_probe(dev, ret,
+					     "failed to request %s\n", name);
+
+		snprintf(name, sizeof(name), "in%u", i);
+		irq = platform_get_irq_byname(pdev, name);
+		if (irq < 0)
+			return irq;
+
+		ret = devm_request_irq(dev, irq, esp_axi_dma_in_irq, 0,
 				       dev_name(dev), c);
 		if (ret)
 			return dev_err_probe(dev, ret,
@@ -533,7 +753,8 @@ static int esp_axi_dma_probe(struct platform_device *pdev)
 	ddev->dst_addr_widths = BIT(DMA_SLAVE_BUSWIDTH_1_BYTE) |
 				BIT(DMA_SLAVE_BUSWIDTH_2_BYTES) |
 				BIT(DMA_SLAVE_BUSWIDTH_4_BYTES);
-	ddev->directions = BIT(DMA_MEM_TO_DEV);
+	ddev->src_addr_widths = ddev->dst_addr_widths;
+	ddev->directions = BIT(DMA_MEM_TO_DEV) | BIT(DMA_DEV_TO_MEM);
 	ddev->residue_granularity = DMA_RESIDUE_GRANULARITY_DESCRIPTOR;
 
 	ret = dmaenginem_async_device_register(ddev);
