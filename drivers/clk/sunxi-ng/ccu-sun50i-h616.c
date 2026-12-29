@@ -406,6 +406,8 @@ static SUNXI_CCU_GATE(mbus_nand_clk, "mbus-nand", "mbus",
 		      0x804, BIT(5), 0);
 static SUNXI_CCU_GATE(mbus_g2d_clk, "mbus-g2d", "mbus",
 		      0x804, BIT(10), 0);
+static SUNXI_CCU_GATE(mbus_deinterlace_clk, "mbus-deinterlace", "mbus",
+		      0x804, BIT(11), 0);
 
 static SUNXI_CCU_GATE(bus_dram_clk, "bus-dram", "psi-ahb1-ahb2",
 		      0x80c, BIT(0), CLK_IS_CRITICAL);
@@ -820,6 +822,7 @@ static struct ccu_common *sun50i_h616_ccu_clks[] = {
 	&mbus_ts_clk.common,
 	&mbus_nand_clk.common,
 	&mbus_g2d_clk.common,
+	&mbus_deinterlace_clk.common,
 	&bus_dram_clk.common,
 	&nand0_clk.common,
 	&nand1_clk.common,
@@ -958,6 +961,7 @@ static struct clk_hw_onecell_data sun50i_h616_hw_clks = {
 		[CLK_MBUS_TS]		= &mbus_ts_clk.common.hw,
 		[CLK_MBUS_NAND]		= &mbus_nand_clk.common.hw,
 		[CLK_MBUS_G2D]		= &mbus_g2d_clk.common.hw,
+		[CLK_MBUS_DEINTERLACE]	= &mbus_deinterlace_clk.common.hw,
 		[CLK_BUS_DRAM]		= &bus_dram_clk.common.hw,
 		[CLK_NAND0]		= &nand0_clk.common.hw,
 		[CLK_NAND1]		= &nand1_clk.common.hw,
