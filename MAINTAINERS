@@ -27137,6 +27137,7 @@ F:	drivers/regulator/sy8106a-regulator.c
 SYNAPTICS SL2610 IPC, ADC, PWM AND TEMPERATURE SENSOR DRIVERS
 M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
 S:	Maintained
+F:	Documentation/devicetree/bindings/hwmon/syna,sl2610-hwmon.yaml
 F:	Documentation/devicetree/bindings/mailbox/syna,sl2610-ipc.yaml
 F:	drivers/mailbox/sl2610-ipc.c
 
