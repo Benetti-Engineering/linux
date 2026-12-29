@@ -13,4 +13,5 @@ rockchip-vdec-y += \
 		   rkvdec-vdpu383-h264.o \
 		   rkvdec-vdpu383-hevc.o \
 		   rkvdec-vdpu384a-h264.o \
+		   rkvdec-vdpu384a-hevc.o \
 		   rkvdec-vp9.o
