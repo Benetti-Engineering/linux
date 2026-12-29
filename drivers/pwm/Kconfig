@@ -261,6 +261,18 @@ config PWM_ESP32S31
 	  To compile this driver as a module, choose M here: the module
 	  will be called pwm-esp32s31.
 
+config PWM_ESP32S31_MCPWM
+	tristate "Espressif ESP32-S31 motor control PWM support"
+	depends on ARCH_ESPRESSIF || COMPILE_TEST
+	depends on HAS_IOMEM
+	help
+	  Generic PWM framework driver for the motor control PWM controllers
+	  (MCPWM) of the Espressif ESP32-S31 SoC. Each of them has six
+	  channels, in three pairs with a period of their own.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called pwm-esp32s31-mcpwm.
+
 config PWM_FSL_FTM
 	tristate "Freescale FlexTimer Module (FTM) PWM support"
 	depends on HAS_IOMEM
