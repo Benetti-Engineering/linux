@@ -206,6 +206,17 @@
 	status = "okay";
 };
 
+/*
+ * The supply of the CPU cores is not described, so the voltage stays as the
+ * boot code left it. Keep to the rates that need no more than that.
+ */
+&cpu_opp_table {
+	/delete-node/ opp-1296000000;
+	/delete-node/ opp-1416000000;
+	/delete-node/ opp-1512000000;
+	/delete-node/ opp-1608000000;
+};
+
 &gmac {
 	clock_in_out = "output";
 	phy-handle = <&rgmii_phy>;
