@@ -1332,6 +1332,14 @@
 			status = "disabled";
 		};
 
+		wdt: watchdog@ffa60000 {
+			compatible = "rockchip,rk3562-wdt", "snps,dw-wdt";
+			reg = <0x0 0xffa60000 0x0 0x100>;
+			interrupts = <GIC_SPI 102 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru CLK_WDTNS>, <&cru PCLK_WDTNS>;
+			clock-names = "tclk", "pclk";
+		};
+
 		gmac0: ethernet@ffa80000 {
 			compatible = "rockchip,rk3562-gmac", "snps,dwmac-4.20a";
 			reg = <0x0 0xffa80000 0x0 0x10000>;
