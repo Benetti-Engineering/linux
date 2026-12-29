@@ -485,10 +485,12 @@
 		};
 
 		/*
-		 * LCD_CAM, its LCD half driving an RGB panel. The module clock
-		 * runs from the 160 MHz PLL output, as it does with the vendor
-		 * SDK. A board has to give it the memory for the frame buffers
-		 * and the panel.
+		 * LCD_CAM: its LCD half drives an RGB panel, port@0, and its
+		 * camera half captures from a parallel sensor, port@1. The
+		 * module clocks run from the 160 MHz PLL output, as they do
+		 * with the vendor SDK. A board has to give each half it uses
+		 * the memory for its frame buffers and the other end of its
+		 * port.
 		 */
 		lcd: display-controller@20396000 {
 			compatible = "esp,esp32s31-lcd-cam";
@@ -498,17 +500,33 @@
 			interrupts = <13 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&clk ESP_S31_CLK_LCDCAM_BUS>,
 				 <&clk ESP_S31_CLK_LCDCAM>,
-				 <&clk ESP_S31_CLK_LCD>;
-			clock-names = "bus", "core", "lcd";
-			assigned-clocks = <&clk ESP_S31_CLK_LCD>;
-			assigned-clock-parents = <&clk ESP_S31_CLK_PLL_F160M>;
+				 <&clk ESP_S31_CLK_LCD>,
+				 <&clk ESP_S31_CLK_CAM>;
+			clock-names = "bus", "core", "lcd", "cam";
+			assigned-clocks = <&clk ESP_S31_CLK_LCD>,
+					  <&clk ESP_S31_CLK_CAM>;
+			assigned-clock-parents = <&clk ESP_S31_CLK_PLL_F160M>,
+						 <&clk ESP_S31_CLK_PLL_F160M>;
 			resets = <&rst ESP_S31_RST_LCDCAM>;
-			/* LCD_CAM request line */
-			dmas = <&axi_dma 0>;
-			dma-names = "tx";
+			/* LCD_CAM request line, both ways */
+			dmas = <&axi_dma 0>, <&axi_dma 0>;
+			dma-names = "tx", "rx";
 			dma-noncoherent;
 			esp,hp-system = <&hp_system>;
 			status = "disabled";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				lcd_port: port@0 {
+					reg = <0>;
+				};
+
+				cam_port: port@1 {
+					reg = <1>;
+				};
+			};
 		};
 
 		/*

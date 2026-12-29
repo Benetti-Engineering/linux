@@ -345,12 +345,13 @@
 	pinctrl-names = "default";
 	pinctrl-0 = <&lcd_pins>;
 	memory-region = <&lcd_fb>;
+	memory-region-names = "lcd";
 	status = "okay";
+};
 
-	port {
-		lcd_out: endpoint {
-			remote-endpoint = <&panel_in>;
-		};
+&lcd_port {
+	lcd_out: endpoint {
+		remote-endpoint = <&panel_in>;
 	};
 };
 
