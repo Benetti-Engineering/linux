@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/sound/x-powers,ac107.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: X-Powers AC107 audio ADC
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The AC107 is a two-channel audio ADC with two microphone bias outputs
+  and an I2S/TDM output, controlled over I2C.
+
+allOf:
+  - $ref: dai-common.yaml#
+
+properties:
+  compatible:
+    const: x-powers,ac107
+
+  reg:
+    maxItems: 1
+
+  "#sound-dai-cells":
+    const: 0
+
+  avcc-supply:
+    description: Analog supply
+
+  dvcc-supply:
+    description: Digital core supply
+
+  vcc-dio-supply:
+    description: Supply of the digital pins
+
+required:
+  - compatible
+  - reg
+  - "#sound-dai-cells"
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    i2c {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        audio-codec@36 {
+            compatible = "x-powers,ac107";
+            reg = <0x36>;
+            #sound-dai-cells = <0>;
+            avcc-supply = <&reg_3v3>;
+            dvcc-supply = <&reg_1v8>;
+            vcc-dio-supply = <&reg_3v3>;
+        };
+    };
