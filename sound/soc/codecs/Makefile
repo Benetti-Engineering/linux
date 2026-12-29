@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0
 snd-soc-88pm860x-y := 88pm860x-codec.o
 snd-soc-ab8500-codec-y := ab8500-codec.o
+snd-soc-ac107-y := ac107.o
 snd-soc-ac97-y := ac97.o
 snd-soc-ad1836-y := ad1836.o
 snd-soc-ad193x-y := ad193x.o
@@ -448,6 +449,7 @@ snd-soc-simple-mux-y := simple-mux.o
 
 obj-$(CONFIG_SND_SOC_88PM860X)	+= snd-soc-88pm860x.o
 obj-$(CONFIG_SND_SOC_AB8500_CODEC)	+= snd-soc-ab8500-codec.o
+obj-$(CONFIG_SND_SOC_AC107)	+= snd-soc-ac107.o
 obj-$(CONFIG_SND_SOC_AC97_CODEC)	+= snd-soc-ac97.o
 obj-$(CONFIG_SND_SOC_AD1836)	+= snd-soc-ad1836.o
 obj-$(CONFIG_SND_SOC_AD193X)	+= snd-soc-ad193x.o
