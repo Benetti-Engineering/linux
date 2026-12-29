@@ -381,6 +381,49 @@
 		};
 
 		/*
+		 * General-purpose SPI controllers. The module clock, which is
+		 * also the fastest serial clock, is half the crystal: what the
+		 * vendor SDK runs them at from that source.
+		 */
+		spi2: spi@2038f000 {
+			compatible = "esp,esp32s31-spi";
+			reg = <0x2038f000 0x1000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_SPI2_INTR_SOURCE */
+			interrupts = <4 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ESP_S31_CLK_SPI2_BUS>,
+				 <&clk ESP_S31_CLK_SPI2>;
+			clock-names = "bus", "core";
+			assigned-clocks = <&clk ESP_S31_CLK_SPI2>;
+			assigned-clock-parents = <&xtal_clk>;
+			assigned-clock-rates = <20000000>;
+			resets = <&rst ESP_S31_RST_SPI2>;
+			num-cs = <6>;
+			status = "disabled";
+		};
+
+		spi3: spi@20390000 {
+			compatible = "esp,esp32s31-spi";
+			reg = <0x20390000 0x1000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_SPI3_INTR_SOURCE */
+			interrupts = <5 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ESP_S31_CLK_SPI3_BUS>,
+				 <&clk ESP_S31_CLK_SPI3>;
+			clock-names = "bus", "core";
+			assigned-clocks = <&clk ESP_S31_CLK_SPI3>;
+			assigned-clock-parents = <&xtal_clk>;
+			assigned-clock-rates = <20000000>;
+			resets = <&rst ESP_S31_RST_SPI3>;
+			num-cs = <3>;
+			status = "disabled";
+		};
+
+		/*
 		 * The module clocks of the transmitter and of the receiver
 		 * are the four HP_SYS_CLKRST registers from I2S0_RX_CTRL0.
 		 */
