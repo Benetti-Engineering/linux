@@ -94,7 +94,9 @@
 #define ESP_S31_CLK_LEDC1_APB	40
 /* LEDC1 module clock, source mux and gate (HP_SYS_CLKRST LEDC_CTRL0) */
 #define ESP_S31_CLK_LEDC1	41
+/* Camera module clock, source mux, gate and divider (HP_SYS_CLKRST LCDCAM_CAM_CTRL0) */
+#define ESP_S31_CLK_CAM		42
 
-#define ESP_S31_CLK_NUM		42
+#define ESP_S31_CLK_NUM		43
 
 #endif /* ESP32S31_CLOCK_H */
