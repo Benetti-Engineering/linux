@@ -12,9 +12,11 @@ maintainers:
 description:
   The LCD_CAM controller of the ESP32-S31 has an LCD half, which drives a
   parallel RGB or an Intel 8080 panel, and a camera half, which captures
-  from a parallel sensor. Only the LCD half with an RGB panel is described
-  here. The controller has no frame buffer address register, the pixels
-  reach it through a channel of the AXI DMA controller.
+  from a parallel sensor. The two halves share the registers, the bus and
+  core clocks, the reset and the interrupt, and work at the same time. The
+  Intel 8080 mode is not described here. The controller has no frame buffer
+  address register, so the pixels of each half go through a channel of the AXI
+  DMA controller.
 
 properties:
   compatible:
@@ -31,29 +33,46 @@ properties:
       - description: Register interface clocks
       - description: Core clock, shared by the two halves
       - description: LCD module clock, which the pixel clock is divided from
+      - description:
+          Camera module clock, which the controller can also output for the
+          sensor
 
   clock-names:
     items:
       - const: bus
       - const: core
       - const: lcd
+      - const: cam
 
   resets:
     maxItems: 1
 
   dmas:
-    maxItems: 1
+    items:
+      - description: Pixels of the LCD
+      - description: Pixels from the camera
 
   dma-names:
-    const: tx
+    items:
+      - const: tx
+      - const: rx
 
   dma-noncoherent: true
 
   memory-region:
-    maxItems: 1
+    minItems: 1
+    maxItems: 2
     description:
-      The memory the frame buffers are allocated from. It has to be memory
-      the AXI DMA controller can read.
+      The memory the frame buffers of each half in use are allocated from.
+      It has to be memory the AXI DMA controller can access.
+
+  memory-region-names:
+    minItems: 1
+    maxItems: 2
+    items:
+      enum:
+        - lcd
+        - camera
 
   esp,hp-system:
     $ref: /schemas/types.yaml#/definitions/phandle
@@ -61,9 +80,42 @@ properties:
       The HP_SYSTEM syscon, which holds the low power control of the memory
       inside the controller.
 
-  port:
-    $ref: /schemas/graph.yaml#/properties/port
-    description: The RGB output, to a panel or a bridge.
+  ports:
+    $ref: /schemas/graph.yaml#/properties/ports
+
+    properties:
+      port@0:
+        $ref: /schemas/graph.yaml#/properties/port
+        description: The RGB output, to a panel or a bridge.
+
+      port@1:
+        $ref: /schemas/graph.yaml#/$defs/port-base
+        unevaluatedProperties: false
+        description: The parallel input, from a sensor.
+
+        properties:
+          endpoint:
+            $ref: /schemas/media/video-interfaces.yaml#
+            unevaluatedProperties: false
+
+            properties:
+              bus-type:
+                const: 5
+
+              bus-width:
+                const: 8
+
+              hsync-active:
+                description:
+                  The level of the line the sensor qualifies its data with,
+                  HREF or data enable, while the data is valid.
+
+              vsync-active: true
+
+              pclk-sample: true
+
+            required:
+              - bus-width
 
 required:
   - compatible
@@ -75,8 +127,9 @@ required:
   - dmas
   - dma-names
   - memory-region
+  - memory-region-names
   - esp,hp-system
-  - port
+  - ports
 
 additionalProperties: false
 
@@ -92,18 +145,39 @@ examples:
         interrupts = <13 IRQ_TYPE_LEVEL_HIGH>;
         clocks = <&clk ESP_S31_CLK_LCDCAM_BUS>,
                  <&clk ESP_S31_CLK_LCDCAM>,
-                 <&clk ESP_S31_CLK_LCD>;
-        clock-names = "bus", "core", "lcd";
+                 <&clk ESP_S31_CLK_LCD>,
+                 <&clk ESP_S31_CLK_CAM>;
+        clock-names = "bus", "core", "lcd", "cam";
         resets = <&rst ESP_S31_RST_LCDCAM>;
-        dmas = <&axi_dma 0>;
-        dma-names = "tx";
+        dmas = <&axi_dma 0>, <&axi_dma 0>;
+        dma-names = "tx", "rx";
         dma-noncoherent;
-        memory-region = <&lcd_fb>;
+        memory-region = <&lcd_fb>, <&cam_fb>;
+        memory-region-names = "lcd", "camera";
         esp,hp-system = <&hp_system>;
 
-        port {
-            endpoint {
-                remote-endpoint = <&panel_in>;
+        ports {
+            #address-cells = <1>;
+            #size-cells = <0>;
+
+            port@0 {
+                reg = <0>;
+
+                endpoint {
+                    remote-endpoint = <&panel_in>;
+                };
+            };
+
+            port@1 {
+                reg = <1>;
+
+                endpoint {
+                    remote-endpoint = <&sensor_out>;
+                    bus-width = <8>;
+                    hsync-active = <1>;
+                    vsync-active = <1>;
+                    pclk-sample = <1>;
+                };
             };
         };
     };
