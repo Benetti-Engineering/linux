@@ -1385,6 +1385,21 @@
 			resets = <&hps_crm X5_WDT_RESET>;
 		};
 
+		qspi: spi@35000000 {
+			compatible = "d-robotics,x5-spi", "snps,dwc-ssi-1.01a";
+			reg = <0x0 0x35000000 0x0 0x1000>;
+			interrupts = <GIC_SPI 17 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&hps_crm X5_HSIO_QSPI_CORE_CLK>,
+				 <&hps_crm X5_HSIO_QSPI_BUS_CLK>;
+			clock-names = "ssi_clk", "pclk";
+			resets = <&hps_crm X5_HSIO_QSPI_RESET>;
+			reset-names = "spi";
+			reg-io-width = <4>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
 		gmac: ethernet@35010000 {
 			compatible = "d-robotics,x5-dwmac", "snps,dwmac-5.10a";
 			reg = <0x0 0x35010000 0x0 0x10000>;
