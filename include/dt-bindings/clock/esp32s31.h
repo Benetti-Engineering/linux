@@ -106,7 +106,23 @@
 #define ESP_S31_CLK_TWAI1_APB	46
 /* TWAI1 module clock, source mux and gate (HP_SYS_CLKRST TWAI1_CTRL0) */
 #define ESP_S31_CLK_TWAI1	47
+/* MCPWM0 APB bus clock (HP_SYS_CLKRST MCPWM0_CTRL0) */
+#define ESP_S31_CLK_MCPWM0_APB	48
+/* MCPWM0 module clock, source mux, gate and divider (HP_SYS_CLKRST MCPWM0_CTRL0) */
+#define ESP_S31_CLK_MCPWM0	49
+/* MCPWM1 APB bus clock (HP_SYS_CLKRST MCPWM1_CTRL0) */
+#define ESP_S31_CLK_MCPWM1_APB	50
+/* MCPWM1 module clock, source mux, gate and divider (HP_SYS_CLKRST MCPWM1_CTRL0) */
+#define ESP_S31_CLK_MCPWM1	51
+/* MCPWM2 APB bus clock (HP_SYS_CLKRST MCPWM2_CTRL0) */
+#define ESP_S31_CLK_MCPWM2_APB	52
+/* MCPWM2 module clock, source mux, gate and divider (HP_SYS_CLKRST MCPWM2_CTRL0) */
+#define ESP_S31_CLK_MCPWM2	53
+/* MCPWM3 APB bus clock (HP_SYS_CLKRST MCPWM3_CTRL0) */
+#define ESP_S31_CLK_MCPWM3_APB	54
+/* MCPWM3 module clock, source mux, gate and divider (HP_SYS_CLKRST MCPWM3_CTRL0) */
+#define ESP_S31_CLK_MCPWM3	55
 
-#define ESP_S31_CLK_NUM		48
+#define ESP_S31_CLK_NUM		56
 
 #endif /* ESP32S31_CLOCK_H */
