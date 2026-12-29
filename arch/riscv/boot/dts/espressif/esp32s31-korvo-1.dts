@@ -146,6 +146,20 @@
 
 	reserved-memory {
 		/*
+		 * The buffers of the camera, in the external RAM below the
+		 * ones of the LCD. The allocator rounds each buffer up to a
+		 * power of two: 2 MiB hold two frames of 640x480 or eight of
+		 * 320x240 at 16 bits per pixel. Left out until a sensor is
+		 * described, see the camera port.
+		 */
+		cam_fb: camera-pool@50b80000 {
+			compatible = "shared-dma-pool";
+			no-map;
+			reg = <0x50b80000 0x200000>;
+			status = "disabled";
+		};
+
+		/*
 		 * The frame buffers of the LCD, in the external RAM: two of
 		 * 800x480 at 16 bits per pixel, each rounded up to 1 MiB by
 		 * the allocator. Kept below the top of the RAM, which the boot
@@ -192,6 +206,36 @@
 
 		input-disable;
 		bias-disable;
+	};
+
+	/*
+	 * Camera connector J4: PCLK on GPIO54, VSYNC on GPIO56, HREF, which
+	 * qualifies the data, on GPIO57 and the 8 data lines on GPIO46 to
+	 * GPIO53.
+	 */
+	cam_pins: cam-pins {
+		pinmux = <ESP_PINMUX(54, ESP_FUNC_S31_CAM_PCLK_ID)>,
+			 <ESP_PINMUX(56, ESP_FUNC_S31_CAM_VSYNC_ID)>,
+			 <ESP_PINMUX(57, ESP_FUNC_S31_CAM_DE_ID)>,
+			 <ESP_PINMUX(46, ESP_FUNC_S31_CAM_DATA(0))>,
+			 <ESP_PINMUX(47, ESP_FUNC_S31_CAM_DATA(1))>,
+			 <ESP_PINMUX(48, ESP_FUNC_S31_CAM_DATA(2))>,
+			 <ESP_PINMUX(49, ESP_FUNC_S31_CAM_DATA(3))>,
+			 <ESP_PINMUX(50, ESP_FUNC_S31_CAM_DATA(4))>,
+			 <ESP_PINMUX(51, ESP_FUNC_S31_CAM_DATA(5))>,
+			 <ESP_PINMUX(52, ESP_FUNC_S31_CAM_DATA(6))>,
+			 <ESP_PINMUX(53, ESP_FUNC_S31_CAM_DATA(7))>;
+
+		input-enable;
+		bias-disable;
+	};
+
+	/* Camera connector J4: the clock for the sensor, XCLK, on GPIO55. */
+	cam_xclk_pin: cam-xclk-pin {
+		pinmux = <ESP_PINMUX(55, ESP_FUNC_S31_CAM_XCLK_ID)>;
+
+		bias-disable;
+		drive-strength = <20>;
 	};
 
 	/* I2C0: SDA on GPIO0 and SCL on GPIO1. */
@@ -341,11 +385,26 @@
 	status = "okay";
 };
 
+/*
+ * The LCD and the camera connector J4, a 24 pin FPC for a module with an 8
+ * bit parallel sensor. The control bus of the sensor is I2C0 and its clock,
+ * XCLK, is the camera clock of the SoC (ESP_S31_CLK_CAM), 20 MHz with the
+ * vendor SDK. Reset and power down are not wired to the SoC: they are pulled
+ * to their inactive levels. The 2.8 V and 1.5 V supplies of the module are
+ * always on.
+ *
+ * The vendor SDK supports the OV3660 (I2C address 0x3c) and the SC101IOT
+ * (0x68) on this connector. Neither has a driver here, so no sensor is
+ * described and the camera port is left without an endpoint, which keeps the
+ * camera half of the controller unused. Describing one takes the sensor node
+ * on I2C0, the two endpoints (bus-width 8, hsync-active for HREF,
+ * vsync-active and pclk-sample on this side) and enabling cam_fb.
+ */
 &lcd {
 	pinctrl-names = "default";
-	pinctrl-0 = <&lcd_pins>;
-	memory-region = <&lcd_fb>;
-	memory-region-names = "lcd";
+	pinctrl-0 = <&lcd_pins>, <&cam_pins>, <&cam_xclk_pin>;
+	memory-region = <&lcd_fb>, <&cam_fb>;
+	memory-region-names = "lcd", "camera";
 	status = "okay";
 };
 
