@@ -20,6 +20,7 @@ properties:
       - const: rockchip,rk3399-vdec
       - const: rockchip,rk3576-vdec
       - const: rockchip,rk3588-vdec
+      - const: rockchip,rv1126b-vdec
       - items:
           - enum:
               - rockchip,rk3228-vdec
@@ -47,42 +48,43 @@ properties:
     maxItems: 1
 
   clocks:
-    minItems: 4
-    items:
-      - description: The Video Decoder AXI interface clock
-      - description: The Video Decoder AHB interface clock
-      - description: The Video Decoded CABAC clock
-      - description: The Video Decoder core clock
-      - description: The Video decoder HEVC CABAC clock
+    minItems: 3
+    maxItems: 5
 
   clock-names:
-    minItems: 4
-    items:
-      - const: axi
-      - const: ahb
-      - const: cabac
-      - const: core
-      - const: hevc_cabac
+    oneOf:
+      - minItems: 4
+        items:
+          - const: axi
+          - const: ahb
+          - const: cabac
+          - const: core
+          - const: hevc_cabac
+      - items:
+          - const: axi
+          - const: ahb
+          - const: hevc_cabac
 
   assigned-clocks: true
 
   assigned-clock-rates: true
 
   resets:
-    items:
-      - description: The Video Decoder AXI interface reset
-      - description: The Video Decoder AHB interface reset
-      - description: The Video Decoded CABAC reset
-      - description: The Video Decoder core reset
-      - description: The Video decoder HEVC CABAC reset
+    minItems: 3
+    maxItems: 5
 
   reset-names:
-    items:
-      - const: axi
-      - const: ahb
-      - const: cabac
-      - const: core
-      - const: hevc_cabac
+    oneOf:
+      - items:
+          - const: axi
+          - const: ahb
+          - const: cabac
+          - const: core
+          - const: hevc_cabac
+      - items:
+          - const: axi
+          - const: ahb
+          - const: hevc_cabac
 
   power-domains:
     maxItems: 1
@@ -128,14 +130,46 @@ allOf:
           minItems: 5
       required:
         - reg-names
-    else:
+
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: rockchip,rv1126b-vdec
+    then:
+      properties:
+        reg:
+          minItems: 3
+        reg-names:
+          minItems: 3
+        clocks:
+          maxItems: 3
+        clock-names:
+          maxItems: 3
+        resets:
+          maxItems: 3
+        reset-names:
+          maxItems: 3
+      required:
+        - reg-names
+
+  - if:
+      properties:
+        compatible:
+          contains:
+            enum:
+              - rockchip,rk3288-vdec
+              - rockchip,rk3399-vdec
+    then:
       properties:
         reg:
           maxItems: 1
         reg-names: false
         clocks:
+          minItems: 4
           maxItems: 4
         clock-names:
+          minItems: 4
           maxItems: 4
         resets: false
         reset-names: false
