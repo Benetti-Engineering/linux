@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/iio/adc/syna,sl2610-adc.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Synaptics SL2610 ADC
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  12-bit ADC with the external inputs 0 to 5 and 7.
+
+properties:
+  compatible:
+    const: syna,sl2610-adc
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: Core clock
+      - description: Register interface clock
+
+  clock-names:
+    items:
+      - const: core
+      - const: bus
+
+  resets:
+    items:
+      - description: Core reset
+      - description: Register interface reset
+
+  reset-names:
+    items:
+      - const: core
+      - const: bus
+
+  hwlocks:
+    maxItems: 1
+    description: Hardware spinlock that serializes the accesses with the MCU.
+
+  vref-supply:
+    description: Reference voltage, the full scale of the inputs.
+
+  '#io-channel-cells':
+    const: 1
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - clock-names
+  - resets
+  - reset-names
+  - hwlocks
+  - vref-supply
+  - '#io-channel-cells'
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/syna,sl2610.h>
+    #include <dt-bindings/reset/syna,sl2610-reset.h>
+
+    adc@e5022000 {
+        compatible = "syna,sl2610-adc";
+        reg = <0xe5022000 0x1000>;
+        clocks = <&sm_clk CLK_CORE_ADC>, <&sm_clk CLK_CFG_ADC>;
+        clock-names = "core", "bus";
+        resets = <&sm_rst RST_SM_ADCCORE>, <&sm_rst RST_SM_ADCPRST>;
+        reset-names = "core", "bus";
+        hwlocks = <&ipc 0>;
+        vref-supply = <&reg_1v8>;
+        #io-channel-cells = <1>;
+    };
