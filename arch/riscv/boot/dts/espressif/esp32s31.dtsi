@@ -424,6 +424,46 @@
 		};
 
 		/*
+		 * LED PWM controllers, eight channels each. The timers count
+		 * the crystal.
+		 */
+		ledc0: pwm@20392000 {
+			compatible = "esp,esp32s31-ledc";
+			reg = <0x20392000 0x1000>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_LEDC0_INTR_SOURCE */
+			interrupts = <31 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ESP_S31_CLK_LEDC0_APB>,
+				 <&clk ESP_S31_CLK_LEDC0>;
+			clock-names = "apb", "core";
+			assigned-clocks = <&clk ESP_S31_CLK_LEDC0>;
+			assigned-clock-parents = <&xtal_clk>;
+			resets = <&rst ESP_S31_RST_LEDC0>;
+			/* HP_SYSTEM LEDC0_MEM_LP_CTRL */
+			esp,hp-system = <&hp_system 0x208>;
+			#pwm-cells = <3>;
+			status = "disabled";
+		};
+
+		ledc1: pwm@2039c000 {
+			compatible = "esp,esp32s31-ledc";
+			reg = <0x2039c000 0x1000>;
+			interrupt-parent = <&intmtx>;
+			/* ETS_LEDC1_INTR_SOURCE */
+			interrupts = <32 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ESP_S31_CLK_LEDC1_APB>,
+				 <&clk ESP_S31_CLK_LEDC1>;
+			clock-names = "apb", "core";
+			assigned-clocks = <&clk ESP_S31_CLK_LEDC1>;
+			assigned-clock-parents = <&xtal_clk>;
+			resets = <&rst ESP_S31_RST_LEDC1>;
+			/* HP_SYSTEM LEDC1_MEM_LP_CTRL */
+			esp,hp-system = <&hp_system 0x298>;
+			#pwm-cells = <3>;
+			status = "disabled";
+		};
+
+		/*
 		 * The module clocks of the transmitter and of the receiver
 		 * are the four HP_SYS_CLKRST registers from I2S0_RX_CTRL0.
 		 */
