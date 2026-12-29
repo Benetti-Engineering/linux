@@ -10,8 +10,8 @@
  * CLDO3 (VCC-PI).
  *
  * Not described yet: the HDMI output (the H616 display pipeline is not
- * supported yet), LVDS, the AC107 microphone codec and the touch panel.
- * The CAN transceiver is not populated.
+ * supported yet), LVDS and the touch panel. The CAN transceiver is not
+ * populated.
  */
 
 /dts-v1/;
@@ -72,6 +72,18 @@
 		regulator-always-on;
 	};
 
+	reg_vcc1v8_dvp: regulator-vcc1v8-dvp {
+		/*
+		 * XC6219 LDO, always enabled. Its input is the 3.3V buck of
+		 * the base board, which PE11 enables together with vdd-5v:
+		 * that buck is not described.
+		 */
+		compatible = "regulator-fixed";
+		regulator-name = "vcc1v8-dvp";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+	};
+
 	reg_vdd_12v: regulator-vdd-12v {
 		/* 12V DC input */
 		compatible = "regulator-fixed";
@@ -115,6 +127,35 @@
 		enable-active-high;
 	};
 
+	/* AC107 ADC on I2S3: microphone header and line input jack */
+	sound-capture {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "PRO-T507 Capture";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,bitclock-master = <&capture_cpu>;
+		simple-audio-card,frame-master = <&capture_cpu>;
+		simple-audio-card,widgets = "Microphone", "Microphone",
+					    "Line", "Line In";
+		simple-audio-card,routing = "MIC1", "Microphone",
+					    "Microphone", "MICBIAS1",
+					    "MIC2", "Line In";
+
+		capture_cpu: simple-audio-card,cpu {
+			sound-dai = <&ahub 3>;
+			dai-tdm-slot-num = <2>;
+			dai-tdm-slot-width = <32>;
+			system-clock-frequency = <12288000>;
+			system-clock-direction-out;
+		};
+
+		simple-audio-card,codec {
+			sound-dai = <&ac107>;
+			dai-tdm-slot-num = <2>;
+			dai-tdm-slot-width = <32>;
+			system-clock-frequency = <12288000>;
+		};
+	};
+
 	wifi_pwrseq: pwrseq {
 		compatible = "mmc-pwrseq-simple";
 		clocks = <&rtc CLK_OSC32K_FANOUT>;
@@ -140,6 +181,13 @@
 			cooling-device = <&fan THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
 		};
 	};
+};
+
+/* I2S3 to the AC107: MCLK, BCLK, LRCK and data in */
+&ahub {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2s3_pins>, <&i2s3_din0_pin>;
+	status = "okay";
 };
 
 /* Line out to the VA2213 speaker amplifier, enabled by PE13 */
@@ -231,11 +279,20 @@
 	};
 };
 
-/* Touch panel connector, also wired to the AC107 microphone codec */
+/* Touch panel connector and AC107 */
 &i2c3 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&i2c3_pa_pins>;
 	status = "okay";
+
+	ac107: audio-codec@36 {
+		compatible = "x-powers,ac107";
+		reg = <0x36>;
+		#sound-dai-cells = <0>;
+		avcc-supply = <&reg_dcdc1>;
+		dvcc-supply = <&reg_vcc1v8_dvp>;
+		vcc-dio-supply = <&reg_dcdc1>;
+	};
 };
 
 &ir {
