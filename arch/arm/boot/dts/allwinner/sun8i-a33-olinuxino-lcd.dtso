@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+/*
+ * LCD-OLinuXino panels on the LCD connector of the A33-OLinuXino.
+ *
+ * The EEPROM of the panel has its timings, so this works with all of the
+ * panels. The touch controller depends on the model and is not described.
+ */
+
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/pwm/pwm.h>
+
+&{/} {
+	backlight: backlight {
+		compatible = "pwm-backlight";
+		pwms = <&pwm 0 50000 PWM_POLARITY_INVERTED>;
+		brightness-levels = <0 10 20 30 40 50 60 70 80 90 100>;
+		default-brightness-level = <8>;
+	};
+};
+
+&de {
+	status = "okay";
+};
+
+&i2c0 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	panel@50 {
+		compatible = "olimex,lcd-olinuxino";
+		reg = <0x50>;
+		backlight = <&backlight>;
+		enable-gpios = <&pio 1 2 GPIO_ACTIVE_HIGH>; /* PB2 */
+		power-supply = <&reg_dc1sw>;
+
+		port {
+			panel_input: endpoint {
+				remote-endpoint = <&tcon0_out_panel>;
+			};
+		};
+	};
+};
+
+&pwm {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pwm0_pin>;
+	status = "okay";
+};
+
+/* It also supplies the EEPROM, which is read before the panel is enabled */
+&reg_dc1sw {
+	regulator-always-on;
+};
+
+&tcon0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&lcd_rgb666_pins>;
+	status = "okay";
+};
+
+&tcon0_out {
+	tcon0_out_panel: endpoint {
+		remote-endpoint = <&panel_input>;
+	};
+};
