@@ -35,6 +35,7 @@
 #define ESP32S31_HP_CLKRST_LCDCAM_CTRL0	0x14c
 #define ESP32S31_HP_CLKRST_LCDCAM_LCD_CTRL0	0x150
 #define ESP32S31_HP_CLKRST_LCDCAM_LCDCAM_CTRL0	0x154
+#define ESP32S31_HP_CLKRST_LCDCAM_CAM_CTRL0	0x158
 #define ESP32S31_HP_CLKRST_PCNT_CTRL0	0x138
 #define ESP32S31_HP_CLKRST_SDIO_HOST_CTRL0	0x0c0
 
@@ -141,8 +142,8 @@
 #define ESP32S31_LCDCAM_SYS_CLK_EN		BIT(2)
 
 /*
- * HP_SYS_CLKRST LCDCAM_LCD_CTRL0 and LCDCAM_LCDCAM_CTRL0, which share their
- * layout. The divider field holds div - 1 and the two fields after it a
+ * HP_SYS_CLKRST LCDCAM_LCD_CTRL0, LCDCAM_LCDCAM_CTRL0 and LCDCAM_CAM_CTRL0,
+ * which share their layout. The divider field holds div - 1 and the two fields after it a
  * fraction, which is kept at zero.
  */
 #define ESP32S31_LCDCAM_CLK_SRC_SEL		GENMASK(1, 0)
@@ -785,6 +786,21 @@ static const struct esp_clk_desc esp32s31_clk_descs[] = {
 	[ESP_S31_CLK_LCD] = {
 		.name = "lcd",
 		.reg = ESP32S31_HP_CLKRST_LCDCAM_LCD_CTRL0,
+		.gate = ESP32S31_LCDCAM_CLK_EN,
+		.div = ESP32S31_LCDCAM_CLK_DIV_NUM,
+		.frac = ESP32S31_LCDCAM_CLK_DIV_FRAC,
+		.mux = ESP32S31_LCDCAM_CLK_SRC_SEL,
+		.parents = esp32s31_lcd_parents,
+		.parent_ids = esp32s31_lcd_parent_ids,
+		.num_parents = ARRAY_SIZE(esp32s31_lcd_parents),
+	},
+	/*
+	 * The camera module clock, which is also what the CAM_CLK pad gives the
+	 * sensor. It has the sources of the LCD module clock.
+	 */
+	[ESP_S31_CLK_CAM] = {
+		.name = "cam",
+		.reg = ESP32S31_HP_CLKRST_LCDCAM_CAM_CTRL0,
 		.gate = ESP32S31_LCDCAM_CLK_EN,
 		.div = ESP32S31_LCDCAM_CLK_DIV_NUM,
 		.frac = ESP32S31_LCDCAM_CLK_DIV_FRAC,
