@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/clock/rockchip,rv1126b-pvtpll.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Rockchip RV1126B PVTPLL
+
+maintainers:
+  - Heiko Stuebner <heiko@sntech.de>
+
+description:
+  A PVTPLL is a ring oscillator made of the same cells as the logic it
+  clocks, so its frequency follows process, voltage and temperature. The
+  length of the ring is programmable. The RV1126B uses one of them as the
+  clock source of the CPU cores.
+
+properties:
+  compatible:
+    const: rockchip,rv1126b-core-pvtpll
+
+  reg:
+    maxItems: 1
+
+  "#clock-cells":
+    const: 0
+
+  nvmem-cells:
+    items:
+      - description:
+          Frequency range and number of ring cells to add in that range,
+          written at the factory.
+
+  nvmem-cell-names:
+    items:
+      - const: opp-info
+
+required:
+  - compatible
+  - reg
+  - "#clock-cells"
+
+additionalProperties: false
+
+examples:
+  - |
+    clock-controller@20480000 {
+        compatible = "rockchip,rv1126b-core-pvtpll";
+        reg = <0x20480000 0x100>;
+        #clock-cells = <0>;
+        nvmem-cells = <&cpu_opp_info>;
+        nvmem-cell-names = "opp-info";
+    };
