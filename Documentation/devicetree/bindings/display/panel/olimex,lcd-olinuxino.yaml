@@ -43,6 +43,7 @@ properties:
 
   backlight: true
   enable-gpios: true
+  port: true
   power-supply: true
 
 required:
