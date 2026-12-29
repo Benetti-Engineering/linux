@@ -6,6 +6,7 @@
 #ifndef __RGA_HW_H__
 #define __RGA_HW_H__
 
+#include <linux/bits.h>
 #include <linux/types.h>
 
 #define RGA_CMDBUF_SIZE 0x80
@@ -13,6 +14,10 @@
 /* Hardware limits */
 #define MAX_WIDTH 8192
 #define MAX_HEIGHT 8192
+
+/* The source can be larger, but there is only one limit for both sides */
+#define RV1126B_MAX_WIDTH 4096
+#define RV1126B_MAX_HEIGHT 4096
 
 #define MIN_WIDTH 34
 #define MIN_HEIGHT 34
@@ -27,6 +32,10 @@
 #define RGA_INT 0x0010
 #define RGA_MMU_CTRL0 0x0014
 #define RGA_VERSION_INFO 0x0028
+
+/* Output range of the colour conversion, not present in the older cores */
+#define RGA_DST_CSC_00 0x0060
+#define RGA_DST_CSC_01 0x0064
 
 #define RGA_MODE_BASE_REG 0x0100
 #define RGA_MODE_MAX_REG 0x017C
@@ -66,7 +75,24 @@
 #define RGA_MMU_SRC1_BASE 0x0174
 #define RGA_MMU_DST_BASE 0x0178
 
+/* Replaces RGA_MMU_SRC_BASE in the cores behind an IOMMU */
+#define RGA_PREFETCH_ADDR_TH 0x0170
+
 /* Registers value */
+#define RGA_SYS_CTRL_AUTO_RST BIT(5)
+#define RGA_SYS_CTRL_AUTO_CKG BIT(2)
+#define RGA_SYS_CTRL_CMD_OP_ST BIT(0)
+
+#define RGA_CMD_CTRL_MAX_RD_OUTSTANDING GENMASK(19, 14)
+
+#define RGA_DST_CSC_CLIP_MAX GENMASK(23, 16)
+#define RGA_DST_CSC_CLIP_MIN GENMASK(31, 24)
+
+#define RGA_PREFETCH_ADDR_TH_Y GENMASK(15, 0)
+#define RGA_PREFETCH_ADDR_TH_UV GENMASK(31, 16)
+#define RGA_PREFETCH_SIZE 0x20000
+#define RGA_PREFETCH_MAX 0xfffe0000
+
 #define RGA_MODE_RENDER_BITBLT 0
 #define RGA_MODE_RENDER_COLOR_PALETTE 1
 #define RGA_MODE_RENDER_RECTANGLE_FILL 2
@@ -129,6 +155,11 @@
 #define RGA_SRC_VSCL_MODE_DOWN 1
 #define RGA_SRC_VSCL_MODE_UP 2
 
+/* Widest line the bicubic vertical scaler can hold */
+#define RGA_SRC_VSP_BICUBIC_MAX_WIDTH 1992
+#define RGA_SRC_VSP_MODE_BICUBIC 0
+#define RGA_SRC_VSP_MODE_BILINEAR 1
+
 #define RGA_SRC_TRANS_ENABLE_R 1
 #define RGA_SRC_TRANS_ENABLE_G 2
 #define RGA_SRC_TRANS_ENABLE_B 4
@@ -179,6 +210,8 @@
 #define RGA_ALPHA_COLOR_MULTIPLY_CAL 1
 
 #define RGA_INT_COMMAND_FINISHED 4
+#define RGA_INT_CURRENT_FINISHED 8
+#define RGA_INT_CLEAR_ALL 0xf0
 
 /* Registers union */
 union rga_mode_ctrl {
@@ -191,8 +224,10 @@ union rga_mode_ctrl {
 		unsigned int cf_rop4_pat:1;
 		unsigned int alpha_zero_key:1;
 		unsigned int gradient_sat:1;
-		/* [7:31] */
-		unsigned int reserved:25;
+		/* [7] */
+		unsigned int intr_cf_en:1;
+		/* [8:31] */
+		unsigned int reserved:24;
 	} data;
 };
 
@@ -216,8 +251,10 @@ union rga_src_info {
 		/* [23:25] */
 		unsigned int dither_up_en:1;
 		unsigned int bic_coe_sel:2;
-		/* [26:31] */
-		unsigned int reserved:6;
+		/* [26] */
+		unsigned int vsp_mode:1;
+		/* [27:31] */
+		unsigned int reserved:5;
 	} data;
 };
 

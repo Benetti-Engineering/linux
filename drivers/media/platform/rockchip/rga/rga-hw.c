@@ -4,6 +4,9 @@
  * Author: Jacob Chen <jacob-chen@iotwrt.com>
  */
 
+#include <linux/align.h>
+#include <linux/bitfield.h>
+#include <linux/minmax.h>
 #include <linux/pm_runtime.h>
 
 #include "rga-hw.h"
@@ -457,6 +460,133 @@ static void rga_hw_start(struct rockchip_rga *rga,
 	rga_write(rga, RGA_CMD_CTRL, 0x1);
 }
 
+static void rv1126b_rga_setup_cmdbuf(struct rga_ctx *ctx)
+{
+	u32 *dest = ctx->cmdbuf_virt;
+	union rga_mode_ctrl mode;
+	struct rga_fmt *out_fmt = ctx->out.fmt;
+	struct rga_fmt *in_fmt = ctx->in.fmt;
+	union rga_src_info src_info;
+	union rga_dst_info dst_info;
+	unsigned int width;
+
+	rga_hw_setup_cmdbuf(ctx);
+
+	/* A job started by register writes only signals the end of the frame */
+	mode.val = dest[(RGA_MODE_CTRL - RGA_MODE_BASE_REG) >> 2];
+	mode.data.intr_cf_en = 1;
+	dest[(RGA_MODE_CTRL - RGA_MODE_BASE_REG) >> 2] = mode.val;
+
+	/*
+	 * The vertical scaler runs after the horizontal downscaler, and its
+	 * bicubic filter can only hold lines of a limited width.
+	 */
+	src_info.val = dest[(RGA_SRC_INFO - RGA_MODE_BASE_REG) >> 2];
+	if (ctx->rotate == 90 || ctx->rotate == 270)
+		width = min(ctx->in.crop.width, ctx->out.crop.height);
+	else
+		width = min(ctx->in.crop.width, ctx->out.crop.width);
+	if (src_info.data.vscl_mode == RGA_SRC_VSCL_MODE_UP &&
+	    width > RGA_SRC_VSP_BICUBIC_MAX_WIDTH)
+		src_info.data.vsp_mode = RGA_SRC_VSP_MODE_BILINEAR;
+
+	/* The alpha bits of the 16 bit formats are swapped, but only on input */
+	if (in_fmt->hw_format == RGA_COLOR_FMT_ABGR1555 ||
+	    in_fmt->hw_format == RGA_COLOR_FMT_ABGR4444)
+		src_info.data.swap |= RGA_COLOR_ALPHA_SWAP;
+	dest[(RGA_SRC_INFO - RGA_MODE_BASE_REG) >> 2] = src_info.val;
+
+	/* The U/V swap of planar 4:2:0 is inverted, but only on output */
+	if (out_fmt->hw_format == RGA_COLOR_FMT_YUV420P) {
+		dst_info.val = dest[(RGA_DST_INFO - RGA_MODE_BASE_REG) >> 2];
+		dst_info.data.swap ^= RGA_COLOR_UV_SWAP;
+		dest[(RGA_DST_INFO - RGA_MODE_BASE_REG) >> 2] = dst_info.val;
+	}
+}
+
+/* First prefetch block above the address, for writes that go upwards */
+static u32 rv1126b_rga_prefetch_up(u32 addr)
+{
+	if (addr > RGA_PREFETCH_MAX)
+		return RGA_PREFETCH_MAX;
+
+	return max(ALIGN(addr, RGA_PREFETCH_SIZE), RGA_PREFETCH_SIZE);
+}
+
+/*
+ * When the picture is rotated by 90 or 270 degrees the destination is written
+ * in columns. The IOMMU prefetch then needs to know the end of the buffer.
+ */
+static void rv1126b_rga_set_prefetch(struct rga_ctx *ctx, struct rga_addrs *addrs)
+{
+	struct v4l2_rect *crop = &ctx->out.crop;
+	struct rga_corners_addrs corners;
+	u32 *dest = ctx->cmdbuf_virt;
+	bool upwards = ctx->hflip;
+	u32 y = 0, uv = 0;
+
+	if (ctx->rotate == 270)
+		upwards = !upwards;
+
+	if (ctx->rotate == 90 || ctx->rotate == 270) {
+		corners = rga_get_corner_addrs(&ctx->out, addrs, crop->left, crop->top,
+					       crop->width, crop->height);
+
+		if (upwards) {
+			y = rv1126b_rga_prefetch_up(corners.left_top.y_addr);
+			uv = rv1126b_rga_prefetch_up(corners.left_top.u_addr);
+		} else {
+			y = ALIGN_DOWN((u32)corners.right_bottom.y_addr,
+				       RGA_PREFETCH_SIZE);
+			uv = ALIGN_DOWN((u32)corners.right_bottom.u_addr,
+					RGA_PREFETCH_SIZE);
+		}
+	}
+
+	dest[(RGA_PREFETCH_ADDR_TH - RGA_MODE_BASE_REG) >> 2] =
+		FIELD_PREP(RGA_PREFETCH_ADDR_TH_Y, y >> 16) |
+		FIELD_PREP(RGA_PREFETCH_ADDR_TH_UV, uv >> 16);
+}
+
+static void rv1126b_rga_start(struct rockchip_rga *rga,
+			      struct rga_vb_buffer *src, struct rga_vb_buffer *dst)
+{
+	u32 sys_ctrl = RGA_SYS_CTRL_AUTO_CKG | RGA_SYS_CTRL_AUTO_RST;
+	struct rga_ctx *ctx = rga->curr;
+	struct rga_fmt *out_fmt = ctx->out.fmt;
+	u32 *cmd = ctx->cmdbuf_virt;
+	unsigned int i;
+
+	rga_cmd_set_src_info(ctx, &src->dma_addrs);
+	rga_cmd_set_dst_info(ctx, &dst->dma_addrs);
+	rv1126b_rga_set_prefetch(ctx, &dst->dma_addrs);
+
+	/* Cb always goes to the first address, whatever the order in memory */
+	if (out_fmt->hw_format == RGA_COLOR_FMT_YUV420P &&
+	    out_fmt->color_swap == RGA_COLOR_UV_SWAP)
+		swap(cmd[(RGA_DST_CB_BASE_ADDR - RGA_MODE_BASE_REG) >> 2],
+		     cmd[(RGA_DST_CR_BASE_ADDR - RGA_MODE_BASE_REG) >> 2]);
+
+	/* Don't clip the output */
+	rga_write(rga, RGA_DST_CSC_00, FIELD_PREP(RGA_DST_CSC_CLIP_MAX, 0xff) |
+				       FIELD_PREP(RGA_DST_CSC_CLIP_MIN, 0));
+	rga_write(rga, RGA_DST_CSC_01, FIELD_PREP(RGA_DST_CSC_CLIP_MAX, 0xff) |
+				       FIELD_PREP(RGA_DST_CSC_CLIP_MIN, 0));
+
+	rga_write(rga, RGA_INT, RGA_INT_CLEAR_ALL);
+
+	/* Write the command to the registers instead of having it fetched */
+	rga_write(rga, RGA_SYS_CTRL, sys_ctrl);
+	rga_write(rga, RGA_CMD_BASE, 0);
+	rga_write(rga, RGA_CMD_CTRL,
+		  FIELD_PREP(RGA_CMD_CTRL_MAX_RD_OUTSTANDING, 0x3f));
+
+	for (i = 0; i < RGA_CMDBUF_SIZE / sizeof(*cmd); i++)
+		rga_write(rga, RGA_MODE_BASE_REG + i * sizeof(*cmd), cmd[i]);
+
+	rga_write(rga, RGA_SYS_CTRL, sys_ctrl | RGA_SYS_CTRL_CMD_OP_ST);
+}
+
 static bool rga_handle_irq(struct rockchip_rga *rga)
 {
 	int intr;
@@ -466,6 +596,15 @@ static bool rga_handle_irq(struct rockchip_rga *rga)
 	rga_mod(rga, RGA_INT, intr << 4, 0xf << 4);
 
 	return intr & RGA_INT_COMMAND_FINISHED;
+}
+
+static bool rv1126b_rga_handle_irq(struct rockchip_rga *rga)
+{
+	u32 intr = rga_read(rga, RGA_INT) & 0xf;
+
+	rga_mod(rga, RGA_INT, intr << 4, 0xf << 4);
+
+	return intr & RGA_INT_CURRENT_FINISHED;
 }
 
 static void rga_get_version(struct rockchip_rga *rga)
@@ -601,6 +740,28 @@ const struct rga_hw rga2_hw = {
 	.setup_cmdbuf = rga_hw_setup_cmdbuf,
 	.start = rga_hw_start,
 	.handle_irq = rga_handle_irq,
+	.get_version = rga_get_version,
+	.adjust_and_map_format = rga_adjust_and_map_format,
+	.enum_format = rga_enum_format,
+};
+
+const struct rga_hw rv1126b_rga_hw = {
+	.card_type = "rga2",
+	.has_internal_iommu = false,
+	.cmdbuf_size = RGA_CMDBUF_SIZE,
+	.min_width = MIN_WIDTH,
+	.max_width = RV1126B_MAX_WIDTH,
+	.min_height = MIN_HEIGHT,
+	.max_height = RV1126B_MAX_HEIGHT,
+	.max_scaling_factor = MAX_SCALING_FACTOR,
+	/* The stride of the chroma planes must be a multiple of 4 as well */
+	.stride_alignment = 8,
+	.features = RGA_FEATURE_FLIP
+		  | RGA_FEATURE_ROTATE,
+
+	.setup_cmdbuf = rv1126b_rga_setup_cmdbuf,
+	.start = rv1126b_rga_start,
+	.handle_irq = rv1126b_rga_handle_irq,
 	.get_version = rga_get_version,
 	.adjust_and_map_format = rga_adjust_and_map_format,
 	.enum_format = rga_enum_format,

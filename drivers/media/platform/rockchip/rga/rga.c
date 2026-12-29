@@ -918,6 +918,10 @@ static const struct of_device_id rockchip_rga_match[] = {
 		.compatible = "rockchip,rk3588-rga3",
 		.data = &rga3_hw,
 	},
+	{
+		.compatible = "rockchip,rv1126b-rga",
+		.data = &rv1126b_rga_hw,
+	},
 	{},
 };
 
