@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/mailbox/syna,sl2610-ipc.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Synaptics SL2610 IPC mailbox and hardware spinlocks
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The IPC block connects the application processors and the MCU of the SL2610
+  SoC family. It has four mailboxes in each direction, holding a 32-bit message
+  each, and 32 hardware spinlocks that protect the peripherals both sides use.
+
+properties:
+  compatible:
+    const: syna,sl2610-ipc
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    items:
+      - description: Message received in mailbox 0
+      - description: Message received in mailbox 1
+      - description: Message received in mailbox 2
+      - description: Message received in mailbox 3
+
+  '#mbox-cells':
+    const: 1
+    description: Mailbox number, 0 to 3.
+
+  '#hwlock-cells':
+    const: 1
+    description: Hardware spinlock number, 0 to 31.
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - '#mbox-cells'
+  - '#hwlock-cells'
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+
+    mailbox@f7e22000 {
+        compatible = "syna,sl2610-ipc";
+        reg = <0xf7e22000 0x60>;
+        interrupts = <GIC_SPI 102 IRQ_TYPE_LEVEL_HIGH>,
+                     <GIC_SPI 103 IRQ_TYPE_LEVEL_HIGH>,
+                     <GIC_SPI 104 IRQ_TYPE_LEVEL_HIGH>,
+                     <GIC_SPI 105 IRQ_TYPE_LEVEL_HIGH>;
+        #mbox-cells = <1>;
+        #hwlock-cells = <1>;
+    };
