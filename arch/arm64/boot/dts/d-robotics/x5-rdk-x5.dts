@@ -309,6 +309,10 @@
 	status = "okay";
 };
 
+&gpu2d {
+	status = "okay";
+};
+
 &hsio_pinctrl {
 	gmac_cfg: gmac-cfg {
 		gmac-pins {
