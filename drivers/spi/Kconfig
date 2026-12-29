@@ -411,6 +411,17 @@ config SPI_EP93XX
 	  This enables using the Cirrus EP93xx SPI controller in master
 	  mode.
 
+config SPI_ESP32S31
+	tristate "Espressif ESP32-S31 SPI controller"
+	depends on ARCH_ESPRESSIF || COMPILE_TEST
+	depends on HAS_IOMEM && OF
+	help
+	  This enables the general-purpose SPI controllers of the Espressif
+	  ESP32-S31 SoC, GPSPI2 and GPSPI3, in controller mode.
+
+	  To compile this driver as a module, choose M here.
+	  The module will be called spi-esp32s31.
+
 config SPI_FALCON
 	bool "Falcon SPI controller support"
 	depends on SOC_FALCON

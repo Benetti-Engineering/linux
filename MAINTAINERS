@@ -9312,6 +9312,7 @@ M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
 L:	linux-spi@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/spi/esp,esp32s31-spi.yaml
+F:	drivers/spi/spi-esp32s31.c
 
 ESPRESSIF ESP32-S31 TEMPERATURE SENSOR DRIVER
 M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
