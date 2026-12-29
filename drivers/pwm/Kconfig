@@ -660,6 +660,19 @@ config PWM_SIFIVE
 	  To compile this driver as a module, choose M here: the module
 	  will be called pwm-sifive.
 
+config PWM_SL2610
+	tristate "Synaptics SL2610 PWM support"
+	depends on ARCH_BERLIN || COMPILE_TEST
+	depends on HAS_IOMEM && COMMON_CLK
+	depends on HWSPINLOCK
+	select MFD_SYSCON
+	help
+	  PWM driver for the Synaptics SL2610 SoC family, which has 12 PWM
+	  outputs.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called pwm-sl2610.
+
 config PWM_SL28CPLD
 	tristate "Kontron sl28cpld PWM support"
 	depends on MFD_SL28CPLD || COMPILE_TEST

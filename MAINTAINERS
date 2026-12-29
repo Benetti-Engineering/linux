@@ -27144,6 +27144,7 @@ F:	Documentation/devicetree/bindings/pwm/syna,sl2610-pwm.yaml
 F:	drivers/hwmon/sl2610-hwmon.c
 F:	drivers/iio/adc/sl2610-adc.c
 F:	drivers/mailbox/sl2610-ipc.c
+F:	drivers/pwm/pwm-sl2610.c
 
 SYNAPTICS SL2610 USB2 PHY DRIVER
 M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
