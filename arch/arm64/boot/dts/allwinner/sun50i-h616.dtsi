@@ -331,6 +331,24 @@
 				function = "i2c3";
 			};
 
+			/omit-if-no-ref/
+			i2s3_pins: i2s3-pins {
+				pins = "PH5", "PH6", "PH7";
+				function = "i2s3";
+			};
+
+			/omit-if-no-ref/
+			i2s3_din0_pin: i2s3-din0-pin {
+				pins = "PH9";
+				function = "i2s3_din0";
+			};
+
+			/omit-if-no-ref/
+			i2s3_dout0_pin: i2s3-dout0-pin {
+				pins = "PH8";
+				function = "i2s3_dout0";
+			};
+
 			ir_rx_pin: ir-rx-pin {
 				pins = "PH10";
 				function = "ir_rx";
@@ -845,6 +863,20 @@
 			resets = <&ccu RST_BUS_AUDIO_CODEC>;
 			dmas = <&dma 6>;
 			dma-names = "tx";
+			status = "disabled";
+		};
+
+		ahub: audio-hub@5097000 {
+			#sound-dai-cells = <1>;
+			compatible = "allwinner,sun50i-h616-ahub";
+			reg = <0x05097000 0x1000>;
+			clocks = <&ccu CLK_BUS_AUDIO_HUB>,
+				 <&ccu CLK_AUDIO_HUB>;
+			clock-names = "bus", "mod";
+			resets = <&ccu RST_BUS_AUDIO_HUB>;
+			dmas = <&dma 3>, <&dma 3>, <&dma 4>, <&dma 4>,
+			       <&dma 5>, <&dma 5>;
+			dma-names = "rx0", "tx0", "rx1", "tx1", "rx2", "tx2";
 			status = "disabled";
 		};
 
