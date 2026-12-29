@@ -617,5 +617,25 @@
 #define ESP_FUNC_S31_LCD_VSYNC_ID			49
 #define ESP_FUNC_S31_LCD_DATA0_ID			50
 #define ESP_FUNC_S31_LCD_DATA(n)			(ESP_FUNC_S31_LCD_DATA0_ID + (n))
+/*
+ * GPSPI2 and GPSPI3 as a controller, through the GPIO matrix. MOSI is also
+ * routed as an input, for the 3-wire mode. The chip select IDs of a controller
+ * are consecutive: six for GPSPI2, three for GPSPI3.
+ */
+#define ESP_FUNC_S31_SPI2_CLK_ID			74
+#define ESP_FUNC_S31_SPI2_MOSI_ID			75
+#define ESP_FUNC_S31_SPI2_MISO_ID			76
+#define ESP_FUNC_S31_SPI2_CS0_ID			77
+#define ESP_FUNC_S31_SPI2_CS(n)				(ESP_FUNC_S31_SPI2_CS0_ID + (n))
+#define ESP_FUNC_S31_SPI3_CLK_ID			83
+#define ESP_FUNC_S31_SPI3_MOSI_ID			84
+#define ESP_FUNC_S31_SPI3_MISO_ID			85
+#define ESP_FUNC_S31_SPI3_CS0_ID			86
+#define ESP_FUNC_S31_SPI3_CS(n)				(ESP_FUNC_S31_SPI3_CS0_ID + (n))
+/* The eight outputs of each LED PWM controller. Their IDs are consecutive. */
+#define ESP_FUNC_S31_LEDC0_CH0_ID			89
+#define ESP_FUNC_S31_LEDC0_CH(n)			(ESP_FUNC_S31_LEDC0_CH0_ID + (n))
+#define ESP_FUNC_S31_LEDC1_CH0_ID			97
+#define ESP_FUNC_S31_LEDC1_CH(n)			(ESP_FUNC_S31_LEDC1_CH0_ID + (n))
 
 #endif /* ESP32S31_IOMUX_H */
