@@ -240,7 +240,8 @@
 		/*
 		 * AXI DMA: three channel pairs, laid out like the AHB DMA
 		 * ones. It serves the peripherals that move large amounts of
-		 * data, and LCD_CAM is on its request line 0.
+		 * data: LCD_CAM is on its request line 0, the SPI controllers
+		 * on 1 and 2.
 		 */
 		axi_dma: dma-controller@20348000 {
 			compatible = "esp,esp32s31-axi-dma";
@@ -400,6 +401,8 @@
 			assigned-clock-parents = <&xtal_clk>;
 			assigned-clock-rates = <20000000>;
 			resets = <&rst ESP_S31_RST_SPI2>;
+			dmas = <&axi_dma 1>, <&axi_dma 1>;
+			dma-names = "tx", "rx";
 			num-cs = <6>;
 			status = "disabled";
 		};
@@ -419,6 +422,8 @@
 			assigned-clock-parents = <&xtal_clk>;
 			assigned-clock-rates = <20000000>;
 			resets = <&rst ESP_S31_RST_SPI3>;
+			dmas = <&axi_dma 2>, <&axi_dma 2>;
+			dma-names = "tx", "rx";
 			num-cs = <3>;
 			status = "disabled";
 		};
