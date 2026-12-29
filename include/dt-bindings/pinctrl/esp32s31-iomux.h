@@ -657,5 +657,18 @@
 #define ESP_FUNC_S31_TWAI0_RX_ID			127
 #define ESP_FUNC_S31_TWAI1_TX_ID			128
 #define ESP_FUNC_S31_TWAI1_RX_ID			129
+/*
+ * The six outputs of each motor control PWM controller: output A of operator n
+ * is number 2n and output B is number 2n + 1. The IDs of a controller are
+ * consecutive.
+ */
+#define ESP_FUNC_S31_MCPWM0_CH0_ID			130
+#define ESP_FUNC_S31_MCPWM0_CH(n)			(ESP_FUNC_S31_MCPWM0_CH0_ID + (n))
+#define ESP_FUNC_S31_MCPWM1_CH0_ID			136
+#define ESP_FUNC_S31_MCPWM1_CH(n)			(ESP_FUNC_S31_MCPWM1_CH0_ID + (n))
+#define ESP_FUNC_S31_MCPWM2_CH0_ID			142
+#define ESP_FUNC_S31_MCPWM2_CH(n)			(ESP_FUNC_S31_MCPWM2_CH0_ID + (n))
+#define ESP_FUNC_S31_MCPWM3_CH0_ID			148
+#define ESP_FUNC_S31_MCPWM3_CH(n)			(ESP_FUNC_S31_MCPWM3_CH0_ID + (n))
 
 #endif /* ESP32S31_IOMUX_H */
