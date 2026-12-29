@@ -637,5 +637,17 @@
 #define ESP_FUNC_S31_LEDC0_CH(n)			(ESP_FUNC_S31_LEDC0_CH0_ID + (n))
 #define ESP_FUNC_S31_LEDC1_CH0_ID			97
 #define ESP_FUNC_S31_LEDC1_CH(n)			(ESP_FUNC_S31_LEDC1_CH0_ID + (n))
+/*
+ * LCD_CAM capturing from a parallel sensor: the clock it gives the sensor,
+ * an output, and the pixel clock, the data enable, the two syncs and the data
+ * lines, all of them inputs. The 16 data line IDs are consecutive.
+ */
+#define ESP_FUNC_S31_CAM_XCLK_ID			105
+#define ESP_FUNC_S31_CAM_PCLK_ID			106
+#define ESP_FUNC_S31_CAM_DE_ID				107
+#define ESP_FUNC_S31_CAM_HSYNC_ID			108
+#define ESP_FUNC_S31_CAM_VSYNC_ID			109
+#define ESP_FUNC_S31_CAM_DATA0_ID			110
+#define ESP_FUNC_S31_CAM_DATA(n)			(ESP_FUNC_S31_CAM_DATA0_ID + (n))
 
 #endif /* ESP32S31_IOMUX_H */
