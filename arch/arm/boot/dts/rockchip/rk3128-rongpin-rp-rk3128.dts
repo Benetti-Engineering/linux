@@ -48,6 +48,16 @@
 		};
 	};
 
+	/* SGM4890 mono amplifier for the speaker connector, fed by AOL */
+	speaker_amp: audio-amplifier {
+		compatible = "simple-audio-amplifier";
+		enable-gpios = <&gpio0 RK_PD6 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&spk_ctl>;
+		sound-name-prefix = "Speaker Amp";
+		VCC-supply = <&vcc_sys>;
+	};
+
 	gmac_clkin: external-gmac-clock {
 		compatible = "fixed-clock";
 		clock-frequency = <125000000>;
@@ -172,6 +182,60 @@
 		pinctrl-0 = <&wifi_reg_on>;
 		reset-gpios = <&gpio3 RK_PC4 GPIO_ACTIVE_LOW>;
 	};
+
+	sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "RP-RK3128";
+		simple-audio-card,aux-devs = <&speaker_amp>;
+		simple-audio-card,pin-switches = "Headphones", "Speaker";
+		simple-audio-card,widgets =
+			"Headphone", "Headphones",
+			"Microphone", "Microphone",
+			"Speaker", "Speaker";
+		simple-audio-card,routing =
+			"Headphones", "AOL",
+			"Headphones", "AOR",
+			"Speaker Amp INL", "AOL",
+			"Speaker", "Speaker Amp OUTL",
+			"MICL", "Microphone",
+			"MICR", "Microphone",
+			"Microphone", "MICBIAS";
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		/* The same I2S controller feeds the audio codec and HDMI */
+		simple-audio-card,dai-link@0 {
+			reg = <0>;
+			format = "i2s";
+			mclk-fs = <256>;
+
+			codec {
+				sound-dai = <&codec>;
+			};
+
+			cpu {
+				sound-dai = <&i2s_8ch>;
+			};
+		};
+
+		simple-audio-card,dai-link@1 {
+			reg = <1>;
+			format = "i2s";
+			mclk-fs = <256>;
+
+			codec {
+				sound-dai = <&hdmi>;
+			};
+
+			cpu {
+				sound-dai = <&i2s_8ch>;
+			};
+		};
+	};
+};
+
+&codec {
+	status = "okay";
 };
 
 &cpu0 {
@@ -383,6 +447,11 @@
 	};
 };
 
+/* Connected inside the SoC to the audio codec and to the HDMI transmitter */
+&i2s_8ch {
+	status = "okay";
+};
+
 &mdio {
 	rtl8211e: ethernet-phy@1 {
 		compatible = "ethernet-phy-ieee802.3-c22";
@@ -396,6 +465,12 @@
 };
 
 &pinctrl {
+	audio {
+		spk_ctl: spk-ctl {
+			rockchip,pins = <0 RK_PD6 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+
 	bluetooth {
 		bt_host_wake: bt-host-wake {
 			rockchip,pins = <3 RK_PC6 RK_FUNC_GPIO &pcfg_pull_none>;
