@@ -14,7 +14,7 @@ description:
   pair has a receive (in) and a transmit (out) half with its own interrupt,
   and each half can be connected to one peripheral request line. It serves
   the peripherals that move large amounts of data, such as the LCD and
-  camera controller.
+  camera controller and the SPI controllers.
 
 allOf:
   - $ref: dma-controller.yaml#
@@ -56,8 +56,9 @@ properties:
     const: 1
     description:
       The cell is the peripheral request line, the value the hardware takes
-      in its peripheral select fields. On the ESP32-S31 the LCD and camera
-      controller is on line 0.
+      in its peripheral select fields. On the ESP32-S31 these are 0 for the
+      LCD and camera controller, 1 for GPSPI2, 2 for GPSPI3, 3 for PARLIO,
+      4 for AES and 5 for SHA.
 
 required:
   - compatible
