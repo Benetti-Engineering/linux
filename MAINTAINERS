@@ -9270,12 +9270,18 @@ S:	Maintained
 F:	Documentation/devicetree/bindings/sound/esp,esp32s31-i2s.yaml
 F:	sound/soc/espressif/
 
+ESPRESSIF ESP32-S31 LCD AND CAMERA CONTROLLER
+M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
+S:	Maintained
+F:	Documentation/devicetree/bindings/display/esp,esp32s31-lcd-cam.yaml
+F:	Documentation/devicetree/bindings/mfd/esp,esp32s31-hp-system.yaml
+F:	drivers/mfd/esp32s31-lcd-cam.c
+F:	include/linux/mfd/esp32s31-lcd-cam.h
+
 ESPRESSIF ESP32-S31 LCD DRM DRIVER
 M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
 L:	dri-devel@lists.freedesktop.org
 S:	Maintained
-F:	Documentation/devicetree/bindings/display/esp,esp32s31-lcd-cam.yaml
-F:	Documentation/devicetree/bindings/mfd/esp,esp32s31-hp-system.yaml
 F:	drivers/gpu/drm/tiny/esp32s31-lcd.c
 
 ESPRESSIF ESP32-S31 LED PWM DRIVER

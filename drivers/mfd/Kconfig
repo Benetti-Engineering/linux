@@ -516,6 +516,20 @@ config MFD_ENE_KB3930
 	  Embedded Controller. To use the LED functionality LEDS_ARIEL must
 	  be enabled.
 
+config MFD_ESP32S31_LCD_CAM
+	tristate "Espressif ESP32-S31 LCD_CAM controller"
+	depends on ARCH_ESPRESSIF || COMPILE_TEST
+	depends on OF
+	select MFD_CORE
+	select MFD_SYSCON
+	select REGMAP_MMIO
+	help
+	  Core driver of the LCD and camera controller of the Espressif
+	  ESP32-S31, which holds what its LCD half and its camera half
+	  share. The two halves have drivers of their own.
+
+	  If M is selected the module will be called esp32s31-lcd-cam.
+
 config MFD_EXYNOS_LPASS
 	tristate "Samsung Exynos SoC Low Power Audio Subsystem"
 	depends on ARCH_EXYNOS || COMPILE_TEST
