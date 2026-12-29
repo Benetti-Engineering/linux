@@ -89,48 +89,35 @@ struct rkvdec_h264_ctx {
 	struct vdpu383_regs_h26x regs;
 };
 
-static void assemble_hw_pps(struct rkvdec_ctx *ctx,
-			    struct rkvdec_h264_run *run)
+void rkvdec_vdpu383_h264_fill_param_set(struct rkvdec_h264_run *run, u32 *info)
 {
-	struct rkvdec_h264_ctx *h264_ctx = ctx->priv;
 	const struct v4l2_ctrl_h264_sps *sps = run->sps;
 	const struct v4l2_ctrl_h264_pps *pps = run->pps;
 	const struct v4l2_ctrl_h264_decode_params *dec_params = run->decode_params;
 	const struct v4l2_h264_dpb_entry *dpb = dec_params->dpb;
-	struct rkvdec_h264_priv_tbl *priv_tbl = h264_ctx->priv_tbl.cpu;
-	struct rkvdec_sps_pps *hw_ps;
 	u32 pic_width, pic_height;
 	int i;
 
-	/*
-	 * HW read the SPS/PPS information from PPS packet index by PPS id.
-	 * offset from the base can be calculated by PPS_id * 32 (size per PPS
-	 * packet unit). so the driver copy SPS/PPS information to the exact PPS
-	 * packet unit for HW accessing.
-	 */
-	hw_ps = &priv_tbl->param_set[pps->pic_parameter_set_id];
-	memset(hw_ps, 0, sizeof(*hw_ps));
-
 	/* write sps */
-	rkvdec_set_bw_field(hw_ps->info, SEQ_PARAMETER_SET_ID, sps->seq_parameter_set_id);
-	rkvdec_set_bw_field(hw_ps->info, PROFILE_IDC, sps->profile_idc);
-	rkvdec_set_bw_field(hw_ps->info, CONSTRAINT_SET3_FLAG,
+	rkvdec_set_bw_field(info, SEQ_PARAMETER_SET_ID, sps->seq_parameter_set_id);
+	rkvdec_set_bw_field(info, PROFILE_IDC, sps->profile_idc);
+	rkvdec_set_bw_field(info, CONSTRAINT_SET3_FLAG,
 			    !!(sps->constraint_set_flags & (1 << 3)));
-	rkvdec_set_bw_field(hw_ps->info, CHROMA_FORMAT_IDC, sps->chroma_format_idc);
-	rkvdec_set_bw_field(hw_ps->info, BIT_DEPTH_LUMA, sps->bit_depth_luma_minus8);
-	rkvdec_set_bw_field(hw_ps->info, BIT_DEPTH_CHROMA, sps->bit_depth_chroma_minus8);
-	rkvdec_set_bw_field(hw_ps->info, QPPRIME_Y_ZERO_TRANSFORM_BYPASS_FLAG,
+	rkvdec_set_bw_field(info, CHROMA_FORMAT_IDC, sps->chroma_format_idc);
+	rkvdec_set_bw_field(info, BIT_DEPTH_LUMA, sps->bit_depth_luma_minus8);
+	rkvdec_set_bw_field(info, BIT_DEPTH_CHROMA, sps->bit_depth_chroma_minus8);
+	rkvdec_set_bw_field(info, QPPRIME_Y_ZERO_TRANSFORM_BYPASS_FLAG,
 			    !!(sps->flags & V4L2_H264_SPS_FLAG_QPPRIME_Y_ZERO_TRANSFORM_BYPASS));
-	rkvdec_set_bw_field(hw_ps->info, LOG2_MAX_FRAME_NUM_MINUS4,
+	rkvdec_set_bw_field(info, LOG2_MAX_FRAME_NUM_MINUS4,
 			    sps->log2_max_frame_num_minus4);
-	rkvdec_set_bw_field(hw_ps->info, MAX_NUM_REF_FRAMES, sps->max_num_ref_frames);
-	rkvdec_set_bw_field(hw_ps->info, PIC_ORDER_CNT_TYPE, sps->pic_order_cnt_type);
-	rkvdec_set_bw_field(hw_ps->info, LOG2_MAX_PIC_ORDER_CNT_LSB_MINUS4,
+	rkvdec_set_bw_field(info, MAX_NUM_REF_FRAMES, sps->max_num_ref_frames);
+	rkvdec_set_bw_field(info, PIC_ORDER_CNT_TYPE, sps->pic_order_cnt_type);
+	rkvdec_set_bw_field(info, LOG2_MAX_PIC_ORDER_CNT_LSB_MINUS4,
 			    sps->log2_max_pic_order_cnt_lsb_minus4);
-	rkvdec_set_bw_field(hw_ps->info, DELTA_PIC_ORDER_ALWAYS_ZERO_FLAG,
+	rkvdec_set_bw_field(info, DELTA_PIC_ORDER_ALWAYS_ZERO_FLAG,
 			    !!(sps->flags & V4L2_H264_SPS_FLAG_DELTA_PIC_ORDER_ALWAYS_ZERO));
-	rkvdec_set_bw_field(hw_ps->info, MVC_EXTENSION_ENABLE, 0);
-	rkvdec_set_bw_field(hw_ps->info, NUM_VIEWS, 0);
+	rkvdec_set_bw_field(info, MVC_EXTENSION_ENABLE, 0);
+	rkvdec_set_bw_field(info, NUM_VIEWS, 0);
 
 	/*
 	 * Use the SPS values since they are already in macroblocks
@@ -146,72 +133,91 @@ static void assemble_hw_pps(struct rkvdec_ctx *ctx,
 	if (!!(dec_params->flags & V4L2_H264_DECODE_PARAM_FLAG_FIELD_PIC))
 		pic_height /= 2;
 
-	rkvdec_set_bw_field(hw_ps->info, PIC_WIDTH_IN_MBS, pic_width);
-	rkvdec_set_bw_field(hw_ps->info, PIC_HEIGHT_IN_MBS, pic_height);
+	rkvdec_set_bw_field(info, PIC_WIDTH_IN_MBS, pic_width);
+	rkvdec_set_bw_field(info, PIC_HEIGHT_IN_MBS, pic_height);
 
-	rkvdec_set_bw_field(hw_ps->info, FRAME_MBS_ONLY_FLAG,
+	rkvdec_set_bw_field(info, FRAME_MBS_ONLY_FLAG,
 			    !!(sps->flags & V4L2_H264_SPS_FLAG_FRAME_MBS_ONLY));
-	rkvdec_set_bw_field(hw_ps->info, MB_ADAPTIVE_FRAME_FIELD_FLAG,
+	rkvdec_set_bw_field(info, MB_ADAPTIVE_FRAME_FIELD_FLAG,
 			    !!(sps->flags & V4L2_H264_SPS_FLAG_MB_ADAPTIVE_FRAME_FIELD));
-	rkvdec_set_bw_field(hw_ps->info, DIRECT_8X8_INFERENCE_FLAG,
+	rkvdec_set_bw_field(info, DIRECT_8X8_INFERENCE_FLAG,
 			    !!(sps->flags & V4L2_H264_SPS_FLAG_DIRECT_8X8_INFERENCE));
 
 	/* write pps */
-	rkvdec_set_bw_field(hw_ps->info, PIC_PARAMETER_SET_ID, pps->pic_parameter_set_id);
-	rkvdec_set_bw_field(hw_ps->info, PPS_SEQ_PARAMETER_SET_ID, pps->seq_parameter_set_id);
-	rkvdec_set_bw_field(hw_ps->info, ENTROPY_CODING_MODE_FLAG,
+	rkvdec_set_bw_field(info, PIC_PARAMETER_SET_ID, pps->pic_parameter_set_id);
+	rkvdec_set_bw_field(info, PPS_SEQ_PARAMETER_SET_ID, pps->seq_parameter_set_id);
+	rkvdec_set_bw_field(info, ENTROPY_CODING_MODE_FLAG,
 			    !!(pps->flags & V4L2_H264_PPS_FLAG_ENTROPY_CODING_MODE));
-	rkvdec_set_bw_field(hw_ps->info, BOTTOM_FIELD_PIC_ORDER_IN_FRAME_PRESENT_FLAG,
+	rkvdec_set_bw_field(info, BOTTOM_FIELD_PIC_ORDER_IN_FRAME_PRESENT_FLAG,
 			    !!(pps->flags &
 			       V4L2_H264_PPS_FLAG_BOTTOM_FIELD_PIC_ORDER_IN_FRAME_PRESENT));
-	rkvdec_set_bw_field(hw_ps->info, NUM_REF_IDX_L_DEFAULT_ACTIVE_MINUS1(0),
+	rkvdec_set_bw_field(info, NUM_REF_IDX_L_DEFAULT_ACTIVE_MINUS1(0),
 			    pps->num_ref_idx_l0_default_active_minus1);
-	rkvdec_set_bw_field(hw_ps->info, NUM_REF_IDX_L_DEFAULT_ACTIVE_MINUS1(1),
+	rkvdec_set_bw_field(info, NUM_REF_IDX_L_DEFAULT_ACTIVE_MINUS1(1),
 			    pps->num_ref_idx_l1_default_active_minus1);
-	rkvdec_set_bw_field(hw_ps->info, WEIGHTED_PRED_FLAG,
+	rkvdec_set_bw_field(info, WEIGHTED_PRED_FLAG,
 			    !!(pps->flags & V4L2_H264_PPS_FLAG_WEIGHTED_PRED));
-	rkvdec_set_bw_field(hw_ps->info, WEIGHTED_BIPRED_IDC, pps->weighted_bipred_idc);
-	rkvdec_set_bw_field(hw_ps->info, PIC_INIT_QP_MINUS26, pps->pic_init_qp_minus26);
-	rkvdec_set_bw_field(hw_ps->info, PIC_INIT_QS_MINUS26, pps->pic_init_qs_minus26);
-	rkvdec_set_bw_field(hw_ps->info, CHROMA_QP_INDEX_OFFSET, pps->chroma_qp_index_offset);
-	rkvdec_set_bw_field(hw_ps->info, DEBLOCKING_FILTER_CONTROL_PRESENT_FLAG,
+	rkvdec_set_bw_field(info, WEIGHTED_BIPRED_IDC, pps->weighted_bipred_idc);
+	rkvdec_set_bw_field(info, PIC_INIT_QP_MINUS26, pps->pic_init_qp_minus26);
+	rkvdec_set_bw_field(info, PIC_INIT_QS_MINUS26, pps->pic_init_qs_minus26);
+	rkvdec_set_bw_field(info, CHROMA_QP_INDEX_OFFSET, pps->chroma_qp_index_offset);
+	rkvdec_set_bw_field(info, DEBLOCKING_FILTER_CONTROL_PRESENT_FLAG,
 			    !!(pps->flags & V4L2_H264_PPS_FLAG_DEBLOCKING_FILTER_CONTROL_PRESENT));
-	rkvdec_set_bw_field(hw_ps->info, CONSTRAINED_INTRA_PRED_FLAG,
+	rkvdec_set_bw_field(info, CONSTRAINED_INTRA_PRED_FLAG,
 			    !!(pps->flags & V4L2_H264_PPS_FLAG_CONSTRAINED_INTRA_PRED));
-	rkvdec_set_bw_field(hw_ps->info, REDUNDANT_PIC_CNT_PRESENT,
+	rkvdec_set_bw_field(info, REDUNDANT_PIC_CNT_PRESENT,
 			    !!(pps->flags & V4L2_H264_PPS_FLAG_REDUNDANT_PIC_CNT_PRESENT));
-	rkvdec_set_bw_field(hw_ps->info, TRANSFORM_8X8_MODE_FLAG,
+	rkvdec_set_bw_field(info, TRANSFORM_8X8_MODE_FLAG,
 			    !!(pps->flags & V4L2_H264_PPS_FLAG_TRANSFORM_8X8_MODE));
-	rkvdec_set_bw_field(hw_ps->info, SECOND_CHROMA_QP_INDEX_OFFSET,
+	rkvdec_set_bw_field(info, SECOND_CHROMA_QP_INDEX_OFFSET,
 			    pps->second_chroma_qp_index_offset);
-	rkvdec_set_bw_field(hw_ps->info, SCALING_LIST_ENABLE_FLAG,
+	rkvdec_set_bw_field(info, SCALING_LIST_ENABLE_FLAG,
 			    !!(pps->flags & V4L2_H264_PPS_FLAG_SCALING_MATRIX_PRESENT));
 
 	for (i = 0; i < ARRAY_SIZE(dec_params->dpb); i++) {
-		rkvdec_set_bw_field(hw_ps->info, TOP_FIELD_ORDER_CNT(i),
+		rkvdec_set_bw_field(info, TOP_FIELD_ORDER_CNT(i),
 				    dpb[i].top_field_order_cnt);
-		rkvdec_set_bw_field(hw_ps->info, BOT_FIELD_ORDER_CNT(i),
+		rkvdec_set_bw_field(info, BOT_FIELD_ORDER_CNT(i),
 				    dpb[i].bottom_field_order_cnt);
 
-		rkvdec_set_bw_field(hw_ps->info, IS_LONG_TERM(i),
+		rkvdec_set_bw_field(info, IS_LONG_TERM(i),
 				    !!(dpb[i].flags & V4L2_H264_DPB_ENTRY_FLAG_LONG_TERM));
-		rkvdec_set_bw_field(hw_ps->info, REF_FIELD_FLAGS(i),
+		rkvdec_set_bw_field(info, REF_FIELD_FLAGS(i),
 				    !!(dpb[i].flags & V4L2_H264_DPB_ENTRY_FLAG_FIELD));
-		rkvdec_set_bw_field(hw_ps->info, REF_COLMV_USE_FLAG(i),
+		rkvdec_set_bw_field(info, REF_COLMV_USE_FLAG(i),
 				    !!(dpb[i].flags & V4L2_H264_DPB_ENTRY_FLAG_ACTIVE));
-		rkvdec_set_bw_field(hw_ps->info, REF_TOPFIELD_USED(i),
+		rkvdec_set_bw_field(info, REF_TOPFIELD_USED(i),
 				    !!(dpb[i].fields & V4L2_H264_TOP_FIELD_REF));
-		rkvdec_set_bw_field(hw_ps->info, REF_BOTFIELD_USED(i),
+		rkvdec_set_bw_field(info, REF_BOTFIELD_USED(i),
 				    !!(dpb[i].fields & V4L2_H264_BOTTOM_FIELD_REF));
 	}
 
-	rkvdec_set_bw_field(hw_ps->info, PIC_FIELD_FLAG,
+	rkvdec_set_bw_field(info, PIC_FIELD_FLAG,
 			    !!(dec_params->flags & V4L2_H264_DECODE_PARAM_FLAG_FIELD_PIC));
-	rkvdec_set_bw_field(hw_ps->info, PIC_ASSOCIATED_FLAG,
+	rkvdec_set_bw_field(info, PIC_ASSOCIATED_FLAG,
 			    !!(dec_params->flags & V4L2_H264_DECODE_PARAM_FLAG_BOTTOM_FIELD));
 
-	rkvdec_set_bw_field(hw_ps->info, CUR_TOP_FIELD, dec_params->top_field_order_cnt);
-	rkvdec_set_bw_field(hw_ps->info, CUR_BOT_FIELD, dec_params->bottom_field_order_cnt);
+	rkvdec_set_bw_field(info, CUR_TOP_FIELD, dec_params->top_field_order_cnt);
+	rkvdec_set_bw_field(info, CUR_BOT_FIELD, dec_params->bottom_field_order_cnt);
+}
+
+static void assemble_hw_pps(struct rkvdec_ctx *ctx,
+			    struct rkvdec_h264_run *run)
+{
+	struct rkvdec_h264_ctx *h264_ctx = ctx->priv;
+	struct rkvdec_h264_priv_tbl *priv_tbl = h264_ctx->priv_tbl.cpu;
+	struct rkvdec_sps_pps *hw_ps;
+
+	/*
+	 * HW read the SPS/PPS information from PPS packet index by PPS id.
+	 * offset from the base can be calculated by PPS_id * 32 (size per PPS
+	 * packet unit). so the driver copy SPS/PPS information to the exact PPS
+	 * packet unit for HW accessing.
+	 */
+	hw_ps = &priv_tbl->param_set[run->pps->pic_parameter_set_id];
+	memset(hw_ps, 0, sizeof(*hw_ps));
+
+	rkvdec_vdpu383_h264_fill_param_set(run, hw_ps->info);
 }
 
 static void rkvdec_write_regs(struct rkvdec_ctx *ctx)
