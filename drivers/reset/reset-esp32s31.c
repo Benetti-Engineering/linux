@@ -27,6 +27,10 @@
 #define ESP32S31_HP_CLKRST_I2S1_CTRL0	0x0f8
 #define ESP32S31_HP_CLKRST_TWAI0_CTRL0	0x10c
 #define ESP32S31_HP_CLKRST_TWAI1_CTRL0	0x110
+#define ESP32S31_HP_CLKRST_MCPWM0_CTRL0	0x124
+#define ESP32S31_HP_CLKRST_MCPWM1_CTRL0	0x128
+#define ESP32S31_HP_CLKRST_MCPWM2_CTRL0	0x12c
+#define ESP32S31_HP_CLKRST_MCPWM3_CTRL0	0x130
 #define ESP32S31_HP_CLKRST_IOMUX_CTRL0	0x15c
 #define ESP32S31_HP_CLKRST_LEDC_CTRL0	0x148
 #define ESP32S31_HP_CLKRST_LCDCAM_CTRL0	0x14c
@@ -74,6 +78,8 @@
 #define ESP32S31_LEDC1_RST_EN		BIT(7)
 /* Both TWAI controllers keep their reset in bit 4. */
 #define ESP32S31_TWAI_RST_EN		BIT(4)
+/* The four motor control PWM controllers keep their reset in bit 1. */
+#define ESP32S31_MCPWM_RST_EN		BIT(1)
 
 /*
  * LP_PERI_CLKRST comes from an optional phandle: without it the resets of
@@ -184,6 +190,22 @@ static const struct esp_s31_rst_desc esp_s31_rst_descs[ESP_S31_RST_NUM] = {
 	[ESP_S31_RST_TWAI1] = {
 		.reg = ESP32S31_HP_CLKRST_TWAI1_CTRL0,
 		.mask = ESP32S31_TWAI_RST_EN,
+	},
+	[ESP_S31_RST_MCPWM0] = {
+		.reg = ESP32S31_HP_CLKRST_MCPWM0_CTRL0,
+		.mask = ESP32S31_MCPWM_RST_EN,
+	},
+	[ESP_S31_RST_MCPWM1] = {
+		.reg = ESP32S31_HP_CLKRST_MCPWM1_CTRL0,
+		.mask = ESP32S31_MCPWM_RST_EN,
+	},
+	[ESP_S31_RST_MCPWM2] = {
+		.reg = ESP32S31_HP_CLKRST_MCPWM2_CTRL0,
+		.mask = ESP32S31_MCPWM_RST_EN,
+	},
+	[ESP_S31_RST_MCPWM3] = {
+		.reg = ESP32S31_HP_CLKRST_MCPWM3_CTRL0,
+		.mask = ESP32S31_MCPWM_RST_EN,
 	},
 };
 
