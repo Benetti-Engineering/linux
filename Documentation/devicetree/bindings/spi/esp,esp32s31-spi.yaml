@@ -40,6 +40,16 @@ properties:
   resets:
     maxItems: 1
 
+  dmas:
+    items:
+      - description: Transmit channel
+      - description: Receive channel
+
+  dma-names:
+    items:
+      - const: tx
+      - const: rx
+
   num-cs:
     description: Number of chip select outputs of the controller
     minimum: 1
@@ -71,6 +81,8 @@ examples:
         clocks = <&clk ESP_S31_CLK_SPI2_BUS>, <&clk ESP_S31_CLK_SPI2>;
         clock-names = "bus", "core";
         resets = <&rst ESP_S31_RST_SPI2>;
+        dmas = <&axi_dma 1>, <&axi_dma 1>;
+        dma-names = "tx", "rx";
         num-cs = <6>;
     };
 
