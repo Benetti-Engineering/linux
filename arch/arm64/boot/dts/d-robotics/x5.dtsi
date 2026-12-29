@@ -1597,6 +1597,22 @@
 			status = "disabled";
 		};
 
+		gpu2d: gpu@3c010000 {
+			compatible = "vivante,gc";
+			reg = <0x0 0x3c010000 0x0 0x10000>;
+			interrupts = <GIC_SPI 35 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&hps_crm X5_GPU_GC820_ACLK>,
+				 <&hps_crm X5_GPU_GC820_CLK>,
+				 <&hps_crm X5_GPU_PCLK>;
+			clock-names = "bus", "core", "reg";
+			assigned-clocks = <&hps_crm X5_GPU_GC820_ACLK>,
+					  <&hps_crm X5_GPU_GC820_CLK>;
+			assigned-clock-rates = <750000000>, <750000000>;
+			resets = <&hps_crm X5_GPU_GC820_RESET>;
+			power-domains = <&power X5_PD_GPU>;
+			status = "disabled";
+		};
+
 		bt1120: display-controller@3e010000 {
 			compatible = "d-robotics,x5-bt1120";
 			reg = <0x0 0x3e010000 0x0 0x10000>,
