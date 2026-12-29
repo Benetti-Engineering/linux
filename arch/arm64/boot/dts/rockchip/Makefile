@@ -362,3 +362,8 @@ rk3588-tiger-haikou-haikou-video-demo-dtbs := rk3588-tiger-haikou.dtb \
 	rk3588-tiger-haikou-video-demo.dtbo
 
 dtb-$(CONFIG_ARCH_ROCKCHIP) += rv1126b-luckfox-aura.dtb
+dtb-$(CONFIG_ARCH_ROCKCHIP) += rv1126b-luckfox-aura-imx415.dtbo
+
+dtb-$(CONFIG_ARCH_ROCKCHIP) += rv1126b-luckfox-aura-imx415-csi0.dtb
+rv1126b-luckfox-aura-imx415-csi0-dtbs := rv1126b-luckfox-aura.dtb \
+	rv1126b-luckfox-aura-imx415.dtbo

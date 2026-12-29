@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Device tree overlay for an IMX415 camera module attached to the CSI0
+ * connector (H3) of the Luckfox Aura.
+ */
+
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/clock/rockchip,rv1126b-cru.h>
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/media/video-interfaces.h>
+#include <dt-bindings/pinctrl/rockchip.h>
+
+&{/} {
+	/* The three supplies are made on the module from the 3.3 V pin */
+	avdd_cam: regulator-avdd-cam {
+		compatible = "regulator-fixed";
+		regulator-name = "avdd_cam";
+		regulator-min-microvolt = <2900000>;
+		regulator-max-microvolt = <2900000>;
+		vin-supply = <&vcc_3v3>;
+	};
+
+	dvdd_cam: regulator-dvdd-cam {
+		compatible = "regulator-fixed";
+		regulator-name = "dvdd_cam";
+		regulator-min-microvolt = <1100000>;
+		regulator-max-microvolt = <1100000>;
+		vin-supply = <&vcc_3v3>;
+	};
+
+	ovdd_cam: regulator-ovdd-cam {
+		compatible = "regulator-fixed";
+		regulator-name = "ovdd_cam";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		vin-supply = <&vcc_3v3>;
+	};
+};
+
+&csi0 {
+	status = "okay";
+};
+
+&csi0_in {
+	csi0_input: endpoint {
+		bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
+		data-lanes = <1 2 3 4>;
+		link-frequencies = /bits/ 64 <445500000>;
+		remote-endpoint = <&imx415_output>;
+	};
+};
+
+&csi_dphy0 {
+	status = "okay";
+};
+
+&i2c4 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c4m2_xfer>;
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	imx415: camera-sensor@37 {
+		compatible = "sony,imx415";
+		reg = <0x37>;
+		assigned-clocks = <&cru CLK_MIPI3_OUT2IO>;
+		assigned-clock-rates = <37125000>;
+		avdd-supply = <&avdd_cam>;
+		clocks = <&cru CLK_MIPI3_OUT2IO>;
+		dvdd-supply = <&dvdd_cam>;
+		orientation = <2>; /* External */
+		ovdd-supply = <&ovdd_cam>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_clk3_out &csi0_rstn>;
+		reset-gpios = <&gpio4 RK_PB0 GPIO_ACTIVE_LOW>;
+
+		port {
+			imx415_output: endpoint {
+				data-lanes = <1 2 3 4>;
+				link-frequencies = /bits/ 64 <445500000>;
+				remote-endpoint = <&csi0_input>;
+			};
+		};
+	};
+};
+
+&pinctrl {
+	cam {
+		csi0_rstn: csi0-rstn {
+			rockchip,pins = <4 RK_PB0 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+};
+
+&vicap {
+	status = "okay";
+};
+
+&vicap_mmu {
+	status = "okay";
+};
