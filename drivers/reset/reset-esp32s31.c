@@ -17,6 +17,8 @@
 #include <dt-bindings/reset/esp32s31.h>
 
 /* Peripheral control registers in HP_SYS_CLKRST */
+#define ESP32S31_HP_CLKRST_GPSPI2_CTRL0	0x06c
+#define ESP32S31_HP_CLKRST_GPSPI3_CTRL0	0x070
 #define ESP32S31_HP_CLKRST_AXI_PDMA_CTRL0	0x078
 #define ESP32S31_HP_CLKRST_AHB_PDMA_CTRL0	0x07c
 #define ESP32S31_HP_CLKRST_I2C0_CTRL0	0x0dc
@@ -24,6 +26,7 @@
 #define ESP32S31_HP_CLKRST_I2S0_CTRL0	0x0e4
 #define ESP32S31_HP_CLKRST_I2S1_CTRL0	0x0f8
 #define ESP32S31_HP_CLKRST_IOMUX_CTRL0	0x15c
+#define ESP32S31_HP_CLKRST_LEDC_CTRL0	0x148
 #define ESP32S31_HP_CLKRST_LCDCAM_CTRL0	0x14c
 #define ESP32S31_HP_CLKRST_PCNT_CTRL0	0x138
 
@@ -62,6 +65,11 @@
 #define ESP32S31_AXI_PDMA_RST_EN	BIT(1)
 /* LCD_CAM has one reset for its APB side and one for its core. */
 #define ESP32S31_LCDCAM_RST_EN		(BIT(1) | BIT(3))
+/* Both general-purpose SPI controllers keep their reset in bit 2. */
+#define ESP32S31_GPSPI_RST_EN		BIT(2)
+/* LEDC_CTRL0 holds the resets of both LED PWM controllers. */
+#define ESP32S31_LEDC0_RST_EN		BIT(1)
+#define ESP32S31_LEDC1_RST_EN		BIT(7)
 
 /*
  * LP_PERI_CLKRST comes from an optional phandle: without it the resets of
@@ -148,6 +156,22 @@ static const struct esp_s31_rst_desc esp_s31_rst_descs[ESP_S31_RST_NUM] = {
 	[ESP_S31_RST_LCDCAM] = {
 		.reg = ESP32S31_HP_CLKRST_LCDCAM_CTRL0,
 		.mask = ESP32S31_LCDCAM_RST_EN,
+	},
+	[ESP_S31_RST_SPI2] = {
+		.reg = ESP32S31_HP_CLKRST_GPSPI2_CTRL0,
+		.mask = ESP32S31_GPSPI_RST_EN,
+	},
+	[ESP_S31_RST_SPI3] = {
+		.reg = ESP32S31_HP_CLKRST_GPSPI3_CTRL0,
+		.mask = ESP32S31_GPSPI_RST_EN,
+	},
+	[ESP_S31_RST_LEDC0] = {
+		.reg = ESP32S31_HP_CLKRST_LEDC_CTRL0,
+		.mask = ESP32S31_LEDC0_RST_EN,
+	},
+	[ESP_S31_RST_LEDC1] = {
+		.reg = ESP32S31_HP_CLKRST_LEDC_CTRL0,
+		.mask = ESP32S31_LEDC1_RST_EN,
 	},
 };
 
