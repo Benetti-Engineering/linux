@@ -9,4 +9,19 @@
 
 / {
 	compatible = "syna,sl2613";
+
+	soc {
+		gpu: gpu@f7980000 {
+			compatible = "syna,sl2613-mali", "arm,mali-bifrost";
+			reg = <0xf7980000 0x4000>;
+			clocks = <&clk CLK_GPU>, <&clk CLK_GPUAXI>;
+			clock-names = "core", "bus";
+			interrupts = <GIC_SPI 50 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 51 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 48 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "job", "mmu", "gpu";
+			resets = <&rst RST_SOC_GPUCORE>;
+			status = "disabled";
+		};
+	};
 };
