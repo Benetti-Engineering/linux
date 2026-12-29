@@ -587,6 +587,17 @@
 		};
 	};
 
+	codec: audio-codec@20030000 {
+		compatible = "rockchip,rk3128-codec";
+		reg = <0x20030000 0x4000>;
+		interrupts = <GIC_SPI 64 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru PCLK_ACODEC>, <&cru SCLK_I2S0>;
+		clock-names = "pclk", "mclk";
+		rockchip,grf = <&grf>;
+		#sound-dai-cells = <0>;
+		status = "disabled";
+	};
+
 	hdmi: hdmi@20034000 {
 		compatible = "rockchip,rk3128-inno-hdmi";
 		reg = <0x20034000 0x4000>;
