@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/memory-controllers/d-robotics,x5-ddrc.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: D-Robotics X5 DDR controller
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The DDR subsystem of the D-Robotics X5 SoC. The trusted firmware owns
+  the DDR controller and switches the DDR rate on request. The
+  operating system sees the DFI bandwidth monitor and the DDR interrupt
+  status registers.
+
+properties:
+  compatible:
+    const: d-robotics,x5-ddrc
+
+  reg:
+    items:
+      - description: DFI bandwidth monitor
+      - description: DDR interrupt status
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+
+  '#cooling-cells':
+    const: 2
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/d-robotics,x5-crm.h>
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+
+    memory-controller@38200000 {
+        compatible = "d-robotics,x5-ddrc";
+        reg = <0x38200000 0x100>, <0x38300000 0x1000>;
+        interrupts = <GIC_SPI 9 IRQ_TYPE_LEVEL_HIGH>;
+        clocks = <&hps_crm X5_TOP_APB_CLK>;
+        #cooling-cells = <2>;
+    };
