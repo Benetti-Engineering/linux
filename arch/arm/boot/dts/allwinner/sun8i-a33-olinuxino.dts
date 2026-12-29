@@ -85,6 +85,18 @@
 	status = "okay";
 };
 
+&lradc {
+	vref-supply = <&reg_aldo3>;
+	status = "okay";
+
+	button-210 {
+		label = "U-Boot";
+		linux,code = <KEY_SETUP>;
+		channel = <0>;
+		voltage = <210398>;
+	};
+};
+
 &mmc0 {
 	vmmc-supply = <&reg_dcdc1>;
 	bus-width = <4>;
