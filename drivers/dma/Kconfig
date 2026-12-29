@@ -212,8 +212,8 @@ config ESP32S31_AXI_DMA
 	select DMA_VIRTUAL_CHANNELS
 	help
 	  Enable support for the AXI DMA controller of the Espressif
-	  ESP32-S31, which feeds the LCD controller. Only repeated transmit
-	  transfers, as used to scan a frame buffer out, are supported.
+	  ESP32-S31, which serves the LCD and camera controller and the SPI
+	  controllers.
 
 	  To compile this driver as a module, choose M here: the module will be
 	  called esp32s31-axi-dma.

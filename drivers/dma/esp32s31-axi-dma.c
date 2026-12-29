@@ -18,11 +18,11 @@
  * channel takes a free half of the right kind then. It keeps it, and with it the
  * direction, until it is released.
  *
- * The transmit halves are only driven with repeated transfers
- * (DMA_PREP_REPEAT), which is what the LCD controller needs to scan a frame
- * buffer out: the descriptors of a transfer form a ring. A transfer
- * submitted with DMA_PREP_LOAD_EOT replaces the running one at the end of a
- * pass, by pointing the last descriptor of the running ring at the new one.
+ * An interleaved transfer to a peripheral is a repeated one (DMA_PREP_REPEAT),
+ * which is what the LCD controller needs to scan a frame buffer out: the
+ * descriptors of a transfer form a ring. A transfer submitted with
+ * DMA_PREP_LOAD_EOT replaces the running one at the end of a pass, by pointing
+ * the last descriptor of the running ring at the new one.
  *
  * On the receive halves a transfer ends when the peripheral says so, which
  * the camera controller does at the end of a frame, and it may then be
@@ -30,6 +30,10 @@
  * transfer starts the half again, so the first byte after the end goes to
  * the start of a buffer. A repeated transfer is started again and again
  * until one submitted with DMA_PREP_LOAD_EOT is there to replace it.
+ *
+ * A scatterlist is transferred once. To a peripheral it is complete when its
+ * last byte has left the controller, from a peripheral when the peripheral ends
+ * it or when the scatterlist is full.
  */
 
 #include <linux/bitfield.h>
@@ -45,6 +49,7 @@
 #include <linux/of_dma.h>
 #include <linux/platform_device.h>
 #include <linux/reset.h>
+#include <linux/scatterlist.h>
 #include <linux/slab.h>
 #include <linux/spinlock.h>
 
@@ -78,6 +83,8 @@
 /* Registers of a transmit half */
 #define ESP_AXI_DMA_OUT_CONF0		0x10
 #define ESP_AXI_DMA_OUT_RST		BIT(0)
+/* Raise OUT_EOF when the data has left the FIFO, not when it was fetched */
+#define ESP_AXI_DMA_OUT_EOF_MODE	BIT(3)
 #define ESP_AXI_DMA_OUT_BURST_SIZE_SEL	GENMASK(7, 5)
 #define ESP_AXI_DMA_OUT_BURST_64	3
 #define ESP_AXI_DMA_OUTDSCR_BURST_EN	BIT(10)
@@ -140,6 +147,8 @@ struct esp_axi_dma_desc {
 	dma_addr_t phys;
 	unsigned int nr_lli;
 	size_t len;
+	/* From a scatterlist */
+	bool sg;
 	/* Receive only: the pass that is running lost data */
 	bool failed;
 };
@@ -280,17 +289,23 @@ static void esp_axi_dma_stop(struct esp_axi_dma_chan *c)
 
 /*
  * Same order as the vendor HAL: reset the half, point it at the first
- * descriptor, then start it. The end of frame flag is raised when the data
- * is fetched from memory, not when the peripheral has taken it.
+ * descriptor, then start it. The end of frame flag of a repeated transfer is
+ * raised when the data is fetched from memory, not when the peripheral has
+ * taken it.
  */
 static void esp_axi_dma_start(struct esp_axi_dma_chan *c)
 {
 	void __iomem *out = c->half->base;
+	u32 ena = ESP_AXI_DMA_OUT_DSCR_ERR;
 	u32 conf0;
 
 	conf0 = ESP_AXI_DMA_OUTDSCR_BURST_EN |
 		FIELD_PREP(ESP_AXI_DMA_OUT_BURST_SIZE_SEL,
 			   ESP_AXI_DMA_OUT_BURST_64);
+	if (c->desc->sg) {
+		conf0 |= ESP_AXI_DMA_OUT_EOF_MODE;
+		ena |= ESP_AXI_DMA_OUT_EOF;
+	}
 
 	writel(conf0 | ESP_AXI_DMA_OUT_RST, out + ESP_AXI_DMA_OUT_CONF0);
 	writel(conf0, out + ESP_AXI_DMA_OUT_CONF0);
@@ -299,7 +314,7 @@ static void esp_axi_dma_start(struct esp_axi_dma_chan *c)
 	       out + ESP_AXI_DMA_PERI_SEL);
 
 	writel(ESP_AXI_DMA_OUT_INT_ALL, out + ESP_AXI_DMA_INT_CLR);
-	writel(ESP_AXI_DMA_OUT_DSCR_ERR, out + ESP_AXI_DMA_INT_ENA);
+	writel(ena, out + ESP_AXI_DMA_INT_ENA);
 
 	writel(lower_32_bits(c->desc->phys), out + ESP_AXI_DMA_OUT_LINK2);
 	writel(ESP_AXI_DMA_OUTLINK_START, out + ESP_AXI_DMA_OUT_LINK1);
@@ -397,13 +412,14 @@ static void esp_axi_dma_rx_done(struct esp_axi_dma_chan *c)
 }
 
 /*
- * Take the next issued transfer. An idle channel starts it. A receiving one
- * takes it when the running transfer ends. A transmitting one moves to it at
- * the end of the current pass, if the transfer asks for that, and one move at
- * a time: the hardware reads descriptors ahead, so the running ring may go
- * round once more before the new one is reached. The end of frame interrupt,
- * which names the descriptor it comes from, tells when that happened; it is
- * only enabled while a move is pending.
+ * Take the next issued transfer. An idle channel starts it. A receiving one,
+ * or one that sends a scatterlist, takes it when the running transfer ends. One
+ * that sends a repeated transfer moves to it at the end of the current pass, if
+ * the transfer asks for that, and one move at a time: the hardware reads
+ * descriptors ahead, so the running ring may go round once more before the new
+ * one is reached. The end of frame interrupt, which names the descriptor it
+ * comes from, tells when that happened; it is only enabled while a move is
+ * pending.
  */
 static void esp_axi_dma_load(struct esp_axi_dma_chan *c)
 {
@@ -426,7 +442,8 @@ static void esp_axi_dma_load(struct esp_axi_dma_chan *c)
 		return;
 	}
 
-	if (c->dir == DMA_DEV_TO_MEM || !(vd->tx.flags & DMA_PREP_LOAD_EOT))
+	if (c->dir == DMA_DEV_TO_MEM || c->desc->sg ||
+	    !(vd->tx.flags & DMA_PREP_LOAD_EOT))
 		return;
 
 	list_del(&vd->node);
@@ -440,6 +457,22 @@ static void esp_axi_dma_load(struct esp_axi_dma_chan *c)
 	       out + ESP_AXI_DMA_INT_ENA);
 }
 
+/* The running scatterlist has been sent, or stopped on a bad descriptor. */
+static void esp_axi_dma_tx_done(struct esp_axi_dma_chan *c, bool failed)
+{
+	struct esp_axi_dma_desc *desc = c->desc;
+
+	if (failed) {
+		esp_axi_dma_stop(c);
+		desc->vd.tx_result.result = DMA_TRANS_WRITE_FAILED;
+		desc->vd.tx_result.residue = desc->len;
+	}
+
+	vchan_cookie_complete(&desc->vd);
+	c->desc = NULL;
+	esp_axi_dma_load(c);
+}
+
 static irqreturn_t esp_axi_dma_out_irq(int irq, void *data)
 {
 	struct esp_axi_dma_half *half = data;
@@ -450,19 +483,20 @@ static irqreturn_t esp_axi_dma_out_irq(int irq, void *data)
 	if (!c)
 		return IRQ_NONE;
 
+	/* Under the lock: the status belongs to the transfer that is running. */
+	spin_lock(&c->vc.lock);
+
 	status = readl(out + ESP_AXI_DMA_INT_ST);
-	if (!status)
+	if (!status) {
+		spin_unlock(&c->vc.lock);
 		return IRQ_NONE;
+	}
 
 	writel(status, out + ESP_AXI_DMA_INT_CLR);
 
-	if (status & ESP_AXI_DMA_OUT_DSCR_ERR)
-		dev_err_ratelimited(c->vc.chan.device->dev,
-				    "channel %d descriptor error\n",
-				    c->vc.chan.chan_id);
-
-	spin_lock(&c->vc.lock);
-	if ((status & ESP_AXI_DMA_OUT_EOF) && c->next) {
+	if (c->desc && c->desc->sg) {
+		esp_axi_dma_tx_done(c, status & ESP_AXI_DMA_OUT_DSCR_ERR);
+	} else if ((status & ESP_AXI_DMA_OUT_EOF) && c->next) {
 		eof_addr = readl(out + ESP_AXI_DMA_OUT_EOF_DES_ADDR);
 
 		/* A pass of the new ring has ended: the old one is free. */
@@ -476,7 +510,13 @@ static irqreturn_t esp_axi_dma_out_irq(int irq, void *data)
 			esp_axi_dma_load(c);
 		}
 	}
+
 	spin_unlock(&c->vc.lock);
+
+	if (status & ESP_AXI_DMA_OUT_DSCR_ERR)
+		dev_err_ratelimited(c->vc.chan.device->dev,
+				    "channel %d descriptor error\n",
+				    c->vc.chan.chan_id);
 
 	return IRQ_HANDLED;
 }
@@ -503,7 +543,22 @@ static irqreturn_t esp_axi_dma_in_irq(int irq, void *data)
 	writel(status, in + ESP_AXI_DMA_INT_CLR);
 
 	if (c->desc) {
-		if (status & ~ESP_AXI_DMA_IN_SUC_EOF)
+		u32 errors = status & ~ESP_AXI_DMA_IN_SUC_EOF;
+		u32 end = ESP_AXI_DMA_IN_SUC_EOF | ESP_AXI_DMA_IN_DSCR_ERR |
+			  ESP_AXI_DMA_IN_DSCR_EMPTY;
+
+		/*
+		 * Running out of descriptors is how a full scatterlist ends
+		 * if the peripheral does not end it, and no error. If it is
+		 * not full yet, the peripheral has still to end it.
+		 */
+		if (c->desc->sg) {
+			errors &= ~ESP_AXI_DMA_IN_DSCR_EMPTY;
+			if (esp_axi_dma_rx_residue(c->desc))
+				end &= ~ESP_AXI_DMA_IN_DSCR_EMPTY;
+		}
+
+		if (errors)
 			c->desc->failed = true;
 
 		/*
@@ -511,8 +566,7 @@ static irqreturn_t esp_axi_dma_in_irq(int irq, void *data)
 		 * stopped: on a descriptor error, or with its buffer full
 		 * before the peripheral ended it.
 		 */
-		if (status & (ESP_AXI_DMA_IN_SUC_EOF | ESP_AXI_DMA_IN_DSCR_ERR |
-			      ESP_AXI_DMA_IN_DSCR_EMPTY))
+		if (status & end)
 			esp_axi_dma_rx_done(c);
 	}
 
@@ -534,6 +588,100 @@ static void esp_axi_dma_desc_free(struct virt_dma_desc *vd)
 			  desc->nr_lli * sizeof(*desc->lli), desc->lli,
 			  desc->phys);
 	kfree(desc);
+}
+
+static struct esp_axi_dma_desc *
+esp_axi_dma_desc_alloc(struct dma_chan *chan, unsigned int nr_lli, size_t len)
+{
+	struct esp_axi_dma_desc *desc;
+
+	desc = kzalloc(sizeof(*desc), GFP_NOWAIT);
+	if (!desc)
+		return NULL;
+
+	desc->len = len;
+	desc->nr_lli = nr_lli;
+	desc->lli = dma_alloc_coherent(chan->device->dev,
+				       nr_lli * sizeof(*desc->lli),
+				       &desc->phys, GFP_NOWAIT);
+	if (!desc->lli) {
+		kfree(desc);
+		return NULL;
+	}
+
+	return desc;
+}
+
+static struct dma_async_tx_descriptor *
+esp_axi_dma_prep_slave_sg(struct dma_chan *chan, struct scatterlist *sgl,
+			  unsigned int sg_len, enum dma_transfer_direction dir,
+			  unsigned long flags, void *context)
+{
+	struct esp_axi_dma_chan *c = to_esp_axi_dma_chan(chan);
+	bool rx = dir == DMA_DEV_TO_MEM;
+	struct esp_axi_dma_desc *desc;
+	unsigned int i, n = 0, nr_lli = 0;
+	struct scatterlist *sg;
+	size_t total = 0;
+
+	if (!rx && dir != DMA_MEM_TO_DEV)
+		return NULL;
+
+	/* A scatterlist is neither repeated nor joined to a repeated transfer. */
+	if (flags & (DMA_PREP_REPEAT | DMA_PREP_LOAD_EOT))
+		return NULL;
+
+	for_each_sg(sgl, sg, sg_len, i) {
+		/*
+		 * Send from any address and any number of bytes. The vendor
+		 * drivers only receive whole words.
+		 */
+		if (rx && !IS_ALIGNED(sg_dma_address(sg) | sg_dma_len(sg), 4))
+			return NULL;
+
+		nr_lli += DIV_ROUND_UP(sg_dma_len(sg), ESP_AXI_DMA_MAX_SEG_SIZE);
+		total += sg_dma_len(sg);
+	}
+
+	if (!nr_lli || !esp_axi_dma_get_half(c, dir))
+		return NULL;
+
+	desc = esp_axi_dma_desc_alloc(chan, nr_lli, total);
+	if (!desc)
+		return NULL;
+
+	desc->sg = true;
+
+	for_each_sg(sgl, sg, sg_len, i) {
+		dma_addr_t buf = sg_dma_address(sg);
+		size_t len = sg_dma_len(sg);
+
+		while (len) {
+			size_t seg = min_t(size_t, len, ESP_AXI_DMA_MAX_SEG_SIZE);
+			struct esp_axi_dma_lli *lli = &desc->lli[n++];
+			bool last = n == nr_lli;
+			u32 ctrl;
+
+			ctrl = FIELD_PREP(ESP_AXI_DMA_LLI_SIZE, seg) |
+			       ESP_AXI_DMA_LLI_OWNER_DMA;
+			if (!rx) {
+				ctrl |= FIELD_PREP(ESP_AXI_DMA_LLI_LENGTH, seg);
+				if (last)
+					ctrl |= ESP_AXI_DMA_LLI_SUC_EOF;
+			}
+
+			lli->ctrl = cpu_to_le32(ctrl);
+			lli->buf = cpu_to_le32(lower_32_bits(buf));
+			lli->next = last ? 0 :
+				cpu_to_le32(lower_32_bits(desc->phys +
+							  n * sizeof(*lli)));
+
+			buf += seg;
+			len -= seg;
+		}
+	}
+
+	return vchan_tx_prep(&c->vc, &desc->vd, flags);
 }
 
 static struct dma_async_tx_descriptor *
@@ -564,19 +712,11 @@ esp_axi_dma_prep_interleaved(struct dma_chan *chan,
 	buf = rx ? xt->dst_start : xt->src_start;
 	len = xt->sgl[0].size;
 
-	desc = kzalloc(sizeof(*desc), GFP_NOWAIT);
+	desc = esp_axi_dma_desc_alloc(chan,
+				      DIV_ROUND_UP(len, ESP_AXI_DMA_MAX_SEG_SIZE),
+				      len);
 	if (!desc)
 		return NULL;
-
-	desc->len = len;
-	desc->nr_lli = DIV_ROUND_UP(len, ESP_AXI_DMA_MAX_SEG_SIZE);
-	desc->lli = dma_alloc_coherent(chan->device->dev,
-				       desc->nr_lli * sizeof(*desc->lli),
-				       &desc->phys, GFP_NOWAIT);
-	if (!desc->lli) {
-		kfree(desc);
-		return NULL;
-	}
 
 	for (i = 0; i < desc->nr_lli; i++) {
 		size_t seg = min_t(size_t, len, ESP_AXI_DMA_MAX_SEG_SIZE);
@@ -624,6 +764,37 @@ static void esp_axi_dma_issue_pending(struct dma_chan *chan)
 	if (vchan_issue_pending(&c->vc))
 		esp_axi_dma_load(c);
 	spin_unlock_irqrestore(&c->vc.lock, flags);
+}
+
+/* The position within a transfer is not tracked: all of it or nothing is left. */
+static enum dma_status esp_axi_dma_tx_status(struct dma_chan *chan,
+					     dma_cookie_t cookie,
+					     struct dma_tx_state *state)
+{
+	struct esp_axi_dma_chan *c = to_esp_axi_dma_chan(chan);
+	struct esp_axi_dma_desc *desc = NULL;
+	struct virt_dma_desc *vd;
+	enum dma_status ret;
+	unsigned long flags;
+
+	ret = dma_cookie_status(chan, cookie, state);
+	if (ret == DMA_COMPLETE || !state)
+		return ret;
+
+	spin_lock_irqsave(&c->vc.lock, flags);
+	if (c->desc && c->desc->vd.tx.cookie == cookie) {
+		desc = c->desc;
+	} else if (c->next && c->next->vd.tx.cookie == cookie) {
+		desc = c->next;
+	} else {
+		vd = vchan_find_desc(&c->vc, cookie);
+		if (vd)
+			desc = to_esp_axi_dma_desc(vd);
+	}
+	dma_set_residue(state, desc ? desc->len : 0);
+	spin_unlock_irqrestore(&c->vc.lock, flags);
+
+	return ret;
 }
 
 /*
@@ -766,6 +937,9 @@ static int esp_axi_dma_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
+	/* A segment of any length is split over as many descriptors as needed. */
+	dma_set_max_seg_size(dev, UINT_MAX);
+
 	/* The windows the vendor HAL opens: HP SRAM, flash and external RAM. */
 	writel(ESP_AXI_DMA_INTR_MEM_START,
 	       adma->base + ESP_AXI_DMA_INTR_MEM_START_ADDR);
@@ -817,10 +991,11 @@ static int esp_axi_dma_probe(struct platform_device *pdev)
 	dma_cap_set(DMA_LOAD_EOT, ddev->cap_mask);
 
 	ddev->device_free_chan_resources = esp_axi_dma_free_chan_resources;
+	ddev->device_prep_slave_sg = esp_axi_dma_prep_slave_sg;
 	ddev->device_prep_interleaved_dma = esp_axi_dma_prep_interleaved;
 	ddev->device_config = esp_axi_dma_config;
 	ddev->device_issue_pending = esp_axi_dma_issue_pending;
-	ddev->device_tx_status = dma_cookie_status;
+	ddev->device_tx_status = esp_axi_dma_tx_status;
 	ddev->device_terminate_all = esp_axi_dma_terminate_all;
 	ddev->device_synchronize = esp_axi_dma_synchronize;
 	ddev->dst_addr_widths = BIT(DMA_SLAVE_BUSWIDTH_1_BYTE) |
