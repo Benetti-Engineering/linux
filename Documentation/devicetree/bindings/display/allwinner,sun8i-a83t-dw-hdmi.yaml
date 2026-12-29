@@ -23,6 +23,9 @@ properties:
   "#phy-cells":
     const: 0
 
+  "#sound-dai-cells":
+    const: 0
+
   compatible:
     oneOf:
       - const: allwinner,sun8i-a83t-dw-hdmi
