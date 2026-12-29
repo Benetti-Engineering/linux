@@ -14,6 +14,10 @@
  * One plane, RGB565 on 16 data lines. The frame buffer lives in external RAM
  * behind the data cache, which the DMA does not see, so what is drawn is
  * written back to memory on every plane update.
+ *
+ * The controller is shared with the camera: this is a cell of its MFD driver,
+ * which holds the registers, the bus and core clocks and the reset, and has
+ * the device tree node.
  */
 
 #include <linux/bitfield.h>
@@ -23,16 +27,15 @@
 #include <linux/dma-mapping.h>
 #include <linux/dmaengine.h>
 #include <linux/interrupt.h>
-#include <linux/io.h>
 #include <linux/math.h>
-#include <linux/mfd/syscon.h>
+#include <linux/mfd/esp32s31-lcd-cam.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/of.h>
+#include <linux/of_device.h>
 #include <linux/of_reserved_mem.h>
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
-#include <linux/reset.h>
 #include <linux/spinlock.h>
 #include <linux/workqueue.h>
 
@@ -104,17 +107,12 @@
 #define ESP_LCD_TRANS_BUFF_CFG		0x3c
 #define ESP_LCD_TRANS_BUFFER_ENA	BIT(0)
 
-#define ESP_LCD_INT_ENA			0x64
-#define ESP_LCD_INT_ST			0x6c
-#define ESP_LCD_INT_CLR			0x70
-#define ESP_LCD_INT_VSYNC		BIT(0)
-#define ESP_LCD_INT_UNDERRUN		BIT(4)
-#define ESP_LCD_INT_ALL			GENMASK(5, 0)
-
-/* HP_SYSTEM: low power control of the memory behind the transfer buffer */
-#define ESP_HP_SYSTEM_LCDCAM_MEM_LP_CTRL	0x264
-#define ESP_HP_SYSTEM_LCDCAM_MEM_LP_EN		BIT(2)
-#define ESP_HP_SYSTEM_LCDCAM_MEM_LP_FORCE	BIT(3)
+/* The interrupts of the LCD half, in the registers shared with the camera */
+#define ESP_LCD_INT_VSYNC		ESP_LCD_CAM_INT_LCD_VSYNC
+#define ESP_LCD_INT_UNDERRUN		ESP_LCD_CAM_INT_LCD_UNDERRUN
+#define ESP_LCD_INT_ALL			(ESP_LCD_CAM_INT_LCD_VSYNC | \
+					 ESP_LCD_CAM_INT_LCD_TRANS_DONE | \
+					 ESP_LCD_CAM_INT_LCD_UNDERRUN)
 
 /*
  * The pixel clock is the module clock divided by 2 to 64. The module clock
@@ -132,14 +130,10 @@ struct esp_lcd {
 	struct drm_crtc crtc;
 	struct drm_encoder encoder;
 
-	void __iomem *base;
-	struct regmap *hp_system;
+	struct regmap *regmap;
 	struct clk *clk_lcd;
 	struct dma_chan *chan;
 	struct dma_interleaved_template *xt;
-
-	/* The interrupt enable register, shared with the interrupt handler */
-	spinlock_t irq_lock;
 
 	/* Everything below and the hardware while the CRTC is on */
 	struct mutex lock;
@@ -162,26 +156,23 @@ static struct esp_lcd *to_esp_lcd(struct drm_device *drm)
 
 static void esp_lcd_set(struct esp_lcd *lcd, unsigned int reg, u32 bits)
 {
-	writel(readl(lcd->base + reg) | bits, lcd->base + reg);
+	/* Always written: some of the bits start an action and read as zero. */
+	regmap_write_bits(lcd->regmap, reg, bits, bits);
 }
 
 static void esp_lcd_clear(struct esp_lcd *lcd, unsigned int reg, u32 bits)
 {
-	writel(readl(lcd->base + reg) & ~bits, lcd->base + reg);
+	regmap_write_bits(lcd->regmap, reg, bits, 0);
 }
 
 static void esp_lcd_irq_enable(struct esp_lcd *lcd, u32 bits, bool enable)
 {
-	unsigned long flags;
-
-	spin_lock_irqsave(&lcd->irq_lock, flags);
 	if (enable) {
-		writel(bits, lcd->base + ESP_LCD_INT_CLR);
-		esp_lcd_set(lcd, ESP_LCD_INT_ENA, bits);
+		regmap_write(lcd->regmap, ESP_LCD_CAM_INT_CLR, bits);
+		esp_lcd_set(lcd, ESP_LCD_CAM_INT_ENA, bits);
 	} else {
-		esp_lcd_clear(lcd, ESP_LCD_INT_ENA, bits);
+		esp_lcd_clear(lcd, ESP_LCD_CAM_INT_ENA, bits);
 	}
-	spin_unlock_irqrestore(&lcd->irq_lock, flags);
 }
 
 /*
@@ -333,11 +324,13 @@ static irqreturn_t esp_lcd_irq(int irq, void *data)
 	struct esp_lcd *lcd = data;
 	u32 status;
 
-	status = readl(lcd->base + ESP_LCD_INT_ST);
+	/* The camera has its own handler on the same interrupt. */
+	regmap_read(lcd->regmap, ESP_LCD_CAM_INT_ST, &status);
+	status &= ESP_LCD_INT_ALL;
 	if (!status)
 		return IRQ_NONE;
 
-	writel(status, lcd->base + ESP_LCD_INT_CLR);
+	regmap_write(lcd->regmap, ESP_LCD_CAM_INT_CLR, status);
 
 	if (status & ESP_LCD_INT_VSYNC)
 		drm_crtc_handle_vblank(&lcd->crtc);
@@ -511,42 +504,40 @@ static void esp_lcd_set_mode(struct esp_lcd *lcd,
 	 * With CK_OUT_EDGE the clock is high in the first half of a pixel, so
 	 * the data changes on its rising edge and is stable on the falling one.
 	 */
-	val = readl(lcd->base + ESP_LCD_CLOCK);
-	val &= ~(ESP_LCD_CLKCNT_N | ESP_LCD_CLK_EQU_SYSCLK |
-		 ESP_LCD_CK_IDLE_EDGE | ESP_LCD_CK_OUT_EDGE);
-	val |= FIELD_PREP(ESP_LCD_CLKCNT_N, div - 1);
+	val = FIELD_PREP(ESP_LCD_CLKCNT_N, div - 1);
 	if (bus_flags & DRM_BUS_FLAG_PIXDATA_DRIVE_POSEDGE)
 		val |= ESP_LCD_CK_OUT_EDGE;
-	writel(val, lcd->base + ESP_LCD_CLOCK);
+	regmap_update_bits(lcd->regmap, ESP_LCD_CLOCK,
+			   ESP_LCD_CLKCNT_N | ESP_LCD_CLK_EQU_SYSCLK |
+			   ESP_LCD_CK_IDLE_EDGE | ESP_LCD_CK_OUT_EDGE, val);
 
 	/* No colour conversion: the frame buffer goes out as it is. */
-	val = readl(lcd->base + ESP_LCD_RGB_YUV);
-	val &= ~ESP_LCD_CONV_ENABLE;
-	val |= ESP_LCD_CONV_MEM_CLK_OFF;
-	writel(val, lcd->base + ESP_LCD_RGB_YUV);
+	regmap_update_bits(lcd->regmap, ESP_LCD_RGB_YUV,
+			   ESP_LCD_CONV_ENABLE | ESP_LCD_CONV_MEM_CLK_OFF,
+			   ESP_LCD_CONV_MEM_CLK_OFF);
 
 	/* Data phase only, two bytes from the DMA for each pixel. */
-	writel(ESP_LCD_DOUT | ESP_LCD_ALWAYS_OUT_EN |
-	       FIELD_PREP(ESP_LCD_BYTE_MODE, ESP_LCD_BYTE_MODE_16BIT),
-	       lcd->base + ESP_LCD_USER);
+	regmap_write(lcd->regmap, ESP_LCD_USER,
+		     ESP_LCD_DOUT | ESP_LCD_ALWAYS_OUT_EN |
+		     FIELD_PREP(ESP_LCD_BYTE_MODE, ESP_LCD_BYTE_MODE_16BIT));
 
 	/* One frame after the other, with the shortest blank cycles. */
-	writel(ESP_LCD_RGB_MODE_EN | ESP_LCD_NEXT_FRAME_EN | ESP_LCD_BK_EN |
-	       FIELD_PREP(ESP_LCD_WIRE_MODE, ESP_LCD_WIRE_MODE_16BIT),
-	       lcd->base + ESP_LCD_MISC);
+	regmap_write(lcd->regmap, ESP_LCD_MISC,
+		     ESP_LCD_RGB_MODE_EN | ESP_LCD_NEXT_FRAME_EN | ESP_LCD_BK_EN |
+		     FIELD_PREP(ESP_LCD_WIRE_MODE, ESP_LCD_WIRE_MODE_16BIT));
 
-	writel(FIELD_PREP(ESP_LCD_VA_HEIGHT, mode->vdisplay - 1) |
-	       FIELD_PREP(ESP_LCD_VT_HEIGHT, mode->vtotal - 1),
-	       lcd->base + ESP_LCD_RGB_VERTICAL);
+	regmap_write(lcd->regmap, ESP_LCD_RGB_VERTICAL,
+		     FIELD_PREP(ESP_LCD_VA_HEIGHT, mode->vdisplay - 1) |
+		     FIELD_PREP(ESP_LCD_VT_HEIGHT, mode->vtotal - 1));
 
-	writel(FIELD_PREP(ESP_LCD_HA_WIDTH, mode->hdisplay - 1) |
-	       FIELD_PREP(ESP_LCD_HT_WIDTH, mode->htotal - 1),
-	       lcd->base + ESP_LCD_RGB_HORIZONTAL);
+	regmap_write(lcd->regmap, ESP_LCD_RGB_HORIZONTAL,
+		     FIELD_PREP(ESP_LCD_HA_WIDTH, mode->hdisplay - 1) |
+		     FIELD_PREP(ESP_LCD_HT_WIDTH, mode->htotal - 1));
 
 	/* Both count from the start of the sync pulse. */
-	writel(FIELD_PREP(ESP_LCD_HB_FRONT, hbp + hsw - 1) |
-	       FIELD_PREP(ESP_LCD_VB_FRONT, vbp + vsw - 1),
-	       lcd->base + ESP_LCD_RGB_BLANK);
+	regmap_write(lcd->regmap, ESP_LCD_RGB_BLANK,
+		     FIELD_PREP(ESP_LCD_HB_FRONT, hbp + hsw - 1) |
+		     FIELD_PREP(ESP_LCD_VB_FRONT, vbp + vsw - 1));
 
 	/* The syncs idle at the opposite of their active level. */
 	val = FIELD_PREP(ESP_LCD_VSYNC_WIDTH, vsw - 1) |
@@ -558,7 +549,7 @@ static void esp_lcd_set_mode(struct esp_lcd *lcd,
 		val |= ESP_LCD_VSYNC_IDLE_POL;
 	if (bus_flags & DRM_BUS_FLAG_DE_LOW)
 		val |= ESP_LCD_DE_IDLE_POL;
-	writel(val, lcd->base + ESP_LCD_RGB_CTRL);
+	regmap_write(lcd->regmap, ESP_LCD_RGB_CTRL, val);
 }
 
 static void esp_lcd_crtc_atomic_enable(struct drm_crtc *crtc,
@@ -819,16 +810,24 @@ static void esp_lcd_reserved_mem_release(void *data)
 static int esp_lcd_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
-	struct reset_control *rst;
 	struct esp_lcd *lcd;
-	struct clk *clk;
 	int irq, ret;
+
+	/*
+	 * The node is the one of the controller, which the MFD driver is bound
+	 * to: take it for the clocks, the DMA channel, the interrupt, the
+	 * panel and the way this device does DMA.
+	 */
+	device_set_of_node_from_dev(dev, dev->parent);
+
+	ret = of_dma_configure(dev, dev->of_node, true);
+	if (ret)
+		return ret;
 
 	lcd = devm_drm_dev_alloc(dev, &esp_lcd_drm_driver, struct esp_lcd, drm);
 	if (IS_ERR(lcd))
 		return PTR_ERR(lcd);
 
-	spin_lock_init(&lcd->irq_lock);
 	INIT_WORK(&lcd->underrun_work, esp_lcd_underrun_work);
 
 	ret = devm_mutex_init(dev, &lcd->lock);
@@ -839,18 +838,12 @@ static int esp_lcd_probe(struct platform_device *pdev)
 	if (!lcd->xt)
 		return -ENOMEM;
 
-	lcd->base = devm_platform_ioremap_resource(pdev, 0);
-	if (IS_ERR(lcd->base))
-		return PTR_ERR(lcd->base);
-
-	lcd->hp_system = syscon_regmap_lookup_by_phandle(dev->of_node,
-							 "esp,hp-system");
-	if (IS_ERR(lcd->hp_system))
-		return dev_err_probe(dev, PTR_ERR(lcd->hp_system),
-				     "failed to get the HP_SYSTEM syscon\n");
+	lcd->regmap = dev_get_regmap(dev->parent, NULL);
+	if (!lcd->regmap)
+		return -ENODEV;
 
 	/* The frame buffers come from a region of their own. */
-	ret = of_reserved_mem_device_init(dev);
+	ret = of_reserved_mem_device_init_by_name(dev, dev->of_node, "lcd");
 	if (ret)
 		return dev_err_probe(dev, ret,
 				     "failed to get the frame buffer memory\n");
@@ -863,58 +856,26 @@ static int esp_lcd_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
-	clk = devm_clk_get_enabled(dev, "bus");
-	if (IS_ERR(clk))
-		return dev_err_probe(dev, PTR_ERR(clk),
-				     "failed to get the bus clock\n");
-
-	clk = devm_clk_get_enabled(dev, "core");
-	if (IS_ERR(clk))
-		return dev_err_probe(dev, PTR_ERR(clk),
-				     "failed to get the core clock\n");
-
 	lcd->clk_lcd = devm_clk_get(dev, "lcd");
 	if (IS_ERR(lcd->clk_lcd))
 		return dev_err_probe(dev, PTR_ERR(lcd->clk_lcd),
 				     "failed to get the LCD clock\n");
-
-	rst = devm_reset_control_get_exclusive(dev, NULL);
-	if (IS_ERR(rst))
-		return dev_err_probe(dev, PTR_ERR(rst),
-				     "failed to get the reset\n");
 
 	lcd->chan = devm_dma_request_chan(dev, "tx");
 	if (IS_ERR(lcd->chan))
 		return dev_err_probe(dev, PTR_ERR(lcd->chan),
 				     "failed to get the DMA channel\n");
 
-	ret = reset_control_assert(rst);
-	if (!ret)
-		ret = reset_control_deassert(rst);
-	if (ret)
-		return dev_err_probe(dev, ret, "failed to reset\n");
-
-	writel(0, lcd->base + ESP_LCD_INT_ENA);
-	writel(ESP_LCD_INT_ALL, lcd->base + ESP_LCD_INT_CLR);
-
-	/*
-	 * The transfer buffer sits between the DMA and the output. Its memory
-	 * is left to the power management unit, as the vendor HAL does.
-	 */
-	ret = regmap_clear_bits(lcd->hp_system,
-				ESP_HP_SYSTEM_LCDCAM_MEM_LP_CTRL,
-				ESP_HP_SYSTEM_LCDCAM_MEM_LP_EN |
-				ESP_HP_SYSTEM_LCDCAM_MEM_LP_FORCE);
-	if (ret)
-		return ret;
-
-	writel(ESP_LCD_TRANS_BUFFER_ENA, lcd->base + ESP_LCD_TRANS_BUFF_CFG);
+	/* The transfer buffer sits between the DMA and the output. */
+	regmap_write(lcd->regmap, ESP_LCD_TRANS_BUFF_CFG,
+		     ESP_LCD_TRANS_BUFFER_ENA);
 
 	irq = platform_get_irq(pdev, 0);
 	if (irq < 0)
 		return irq;
 
-	ret = devm_request_irq(dev, irq, esp_lcd_irq, 0, dev_name(dev), lcd);
+	ret = devm_request_irq(dev, irq, esp_lcd_irq, IRQF_SHARED,
+			       dev_name(dev), lcd);
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to request the IRQ\n");
 
@@ -946,23 +907,17 @@ static void esp_lcd_shutdown(struct platform_device *pdev)
 	drm_atomic_helper_shutdown(platform_get_drvdata(pdev));
 }
 
-static const struct of_device_id esp_lcd_of_match[] = {
-	{ .compatible = "esp,esp32s31-lcd-cam" },
-	{ /* sentinel */ }
-};
-MODULE_DEVICE_TABLE(of, esp_lcd_of_match);
-
 static struct platform_driver esp_lcd_driver = {
 	.probe = esp_lcd_probe,
 	.remove = esp_lcd_remove,
 	.shutdown = esp_lcd_shutdown,
 	.driver = {
 		.name = "esp32s31-lcd",
-		.of_match_table = esp_lcd_of_match,
 	},
 };
 module_platform_driver(esp_lcd_driver);
 
 MODULE_AUTHOR("Giulio Benetti <giulio.benetti@benettiengineering.com>");
 MODULE_DESCRIPTION("Espressif ESP32-S31 RGB LCD controller DRM driver");
+MODULE_ALIAS("platform:esp32s31-lcd");
 MODULE_LICENSE("GPL");

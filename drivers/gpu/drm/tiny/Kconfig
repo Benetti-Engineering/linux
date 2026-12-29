@@ -59,14 +59,13 @@ config DRM_CIRRUS_QEMU
 config DRM_ESP32S31_LCD
 	tristate "Espressif ESP32-S31 RGB LCD controller"
 	depends on DRM && OF
-	depends on ARCH_ESPRESSIF || COMPILE_TEST
+	depends on MFD_ESP32S31_LCD_CAM
 	depends on COMMON_CLK
 	select DRM_BRIDGE
 	select DRM_CLIENT_SELECTION
 	select DRM_GEM_DMA_HELPER
 	select DRM_KMS_HELPER
 	select DRM_PANEL_BRIDGE
-	select MFD_SYSCON
 	help
 	  DRM driver for the LCD half of the LCD_CAM controller of the
 	  Espressif ESP32-S31, driving a parallel RGB panel with RGB565
