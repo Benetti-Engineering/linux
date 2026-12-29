@@ -2020,6 +2020,18 @@ config SENSORS_RASPBERRYPI_HWMON
 	  This driver can also be built as a module. If so, the module
 	  will be called raspberrypi-hwmon.
 
+config SENSORS_SL2610
+	tristate "Synaptics SL2610 SoC temperature sensor driver"
+	depends on ARCH_BERLIN || COMPILE_TEST
+	depends on HAS_IOMEM
+	depends on HWSPINLOCK
+	help
+	  If you say yes here you get support for the temperature sensor of
+	  the Synaptics SL2610 SoC family.
+
+	  This driver can also be built as a module. If so, the module
+	  will be called sl2610-hwmon.
+
 config SENSORS_SL28CPLD
 	tristate "Kontron sl28cpld hardware monitoring driver"
 	depends on MFD_SL28CPLD || COMPILE_TEST
