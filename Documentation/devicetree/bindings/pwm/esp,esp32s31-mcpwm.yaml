@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/pwm/esp,esp32s31-mcpwm.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Espressif ESP32-S31 motor control PWM controller
+
+maintainers:
+  - Giulio Benetti <giulio.benetti@benettiengineering.com>
+
+description:
+  The motor control PWM controller (MCPWM) of the ESP32-S31 has three timers
+  and three operators with two outputs each. Channel 2n is output A of operator
+  n and channel 2n + 1 is its output B. The two channels of an operator have
+  the same period. The outputs reach the pads through the GPIO matrix. The SoC
+  has four of these controllers.
+
+allOf:
+  - $ref: pwm.yaml#
+
+properties:
+  compatible:
+    const: esp,esp32s31-mcpwm
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: Bus clock
+      - description: Module clock, which the timers count
+
+  clock-names:
+    items:
+      - const: apb
+      - const: core
+
+  resets:
+    maxItems: 1
+
+  "#pwm-cells":
+    const: 3
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - clock-names
+  - resets
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/esp32s31.h>
+    #include <dt-bindings/interrupt-controller/irq.h>
+    #include <dt-bindings/reset/esp32s31.h>
+
+    pwm@20381000 {
+        compatible = "esp,esp32s31-mcpwm";
+        reg = <0x20381000 0x1000>;
+        interrupts = <14 IRQ_TYPE_LEVEL_HIGH>;
+        clocks = <&clk ESP_S31_CLK_MCPWM0_APB>, <&clk ESP_S31_CLK_MCPWM0>;
+        clock-names = "apb", "core";
+        resets = <&rst ESP_S31_RST_MCPWM0>;
+        #pwm-cells = <3>;
+    };
+
+...

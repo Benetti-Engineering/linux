@@ -9297,6 +9297,12 @@ S:	Maintained
 F:	Documentation/devicetree/bindings/pwm/esp,esp32s31-ledc.yaml
 F:	drivers/pwm/pwm-esp32s31.c
 
+ESPRESSIF ESP32-S31 MOTOR CONTROL PWM DRIVER
+M:	Giulio Benetti <giulio.benetti@benettiengineering.com>
+L:	linux-pwm@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/pwm/esp,esp32s31-mcpwm.yaml
+
 ESPRESSIF ESP32-S31 RESET CONTROLLER
 M:	Dou Yiwen <douyiwen@espressif.com>
 L:	linux-riscv@lists.infradead.org
