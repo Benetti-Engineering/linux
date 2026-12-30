@@ -275,7 +275,7 @@ static int esp_i2s_configure(struct esp_i2s *i2s, unsigned int rate,
 	unsigned long bclk = rate * width * 2;
 	unsigned long mclk = i2s->sysclk ?: rate * ESP_I2S_MCLK_FS;
 	u32 div_n, div_a, div_b, bck_div;
-	u32 conf, conf1, tdm;
+	u32 conf, conf1, tdm, ws_width;
 	unsigned long flags;
 	bool msb_shift, ws_pol;
 	int ret;
@@ -313,10 +313,33 @@ static int esp_i2s_configure(struct esp_i2s *i2s, unsigned int rate,
 	esp_i2s_write_mclk_div(i2s, ESP_I2S_CLKRST_TX_CTRL, div_n, div_a, div_b);
 	esp_i2s_write_mclk_div(i2s, ESP_I2S_CLKRST_RX_CTRL, div_n, div_a, div_b);
 
-	/* I2S delays the data by one bit and has the left slot with WS low. */
-	msb_shift = (i2s->fmt & SND_SOC_DAIFMT_FORMAT_MASK) ==
-		    SND_SOC_DAIFMT_I2S;
-	ws_pol = !msb_shift;
+	/*
+	 * I2S and DSP_A delay the data by one bit. Only I2S starts the frame
+	 * with WS low. WS toggles every slot, or in the DSP formats is a pulse
+	 * of one bit at the start of the frame.
+	 */
+	switch (i2s->fmt & SND_SOC_DAIFMT_FORMAT_MASK) {
+	case SND_SOC_DAIFMT_LEFT_J:
+		msb_shift = false;
+		ws_pol = true;
+		ws_width = width;
+		break;
+	case SND_SOC_DAIFMT_DSP_A:
+		msb_shift = true;
+		ws_pol = true;
+		ws_width = 1;
+		break;
+	case SND_SOC_DAIFMT_DSP_B:
+		msb_shift = false;
+		ws_pol = true;
+		ws_width = 1;
+		break;
+	default:
+		msb_shift = true;
+		ws_pol = false;
+		ws_width = width;
+		break;
+	}
 	if ((i2s->fmt & SND_SOC_DAIFMT_INV_MASK) == SND_SOC_DAIFMT_NB_IF)
 		ws_pol = !ws_pol;
 
@@ -327,8 +350,8 @@ static int esp_i2s_configure(struct esp_i2s *i2s, unsigned int rate,
 	if (ws_pol)
 		conf |= ESP_I2S_CONF_WS_IDLE_POL;
 
-	/* Two slots as wide as the samples: WS toggles every slot. */
-	conf1 = FIELD_PREP(ESP_I2S_CONF1_TDM_WS_WIDTH, width - 1) |
+	/* Two slots as wide as the samples. */
+	conf1 = FIELD_PREP(ESP_I2S_CONF1_TDM_WS_WIDTH, ws_width - 1) |
 		FIELD_PREP(ESP_I2S_CONF1_BITS_MOD, width - 1) |
 		FIELD_PREP(ESP_I2S_CONF1_HALF_SAMPLE_BITS, width - 1) |
 		FIELD_PREP(ESP_I2S_CONF1_TDM_CHAN_BITS, width - 1);
@@ -383,6 +406,8 @@ static int esp_i2s_set_fmt(struct snd_soc_dai *dai, unsigned int fmt)
 	switch (fmt & SND_SOC_DAIFMT_FORMAT_MASK) {
 	case SND_SOC_DAIFMT_I2S:
 	case SND_SOC_DAIFMT_LEFT_J:
+	case SND_SOC_DAIFMT_DSP_A:
+	case SND_SOC_DAIFMT_DSP_B:
 		break;
 	default:
 		return -EINVAL;
