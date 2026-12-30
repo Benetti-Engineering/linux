@@ -117,9 +117,11 @@
 /*
  * BCK is the master clock divided by an integer. The receiver samples the
  * looped back BCK with its own copy of the master clock and the vendor driver
- * measured that it needs at least four master clock cycles per bit.
+ * measured that it needs at least four master clock cycles per bit. For a
+ * transmitter alone that driver goes down to three.
  */
 #define ESP_I2S_BCK_DIV_MIN		4
+#define ESP_I2S_BCK_DIV_MIN_TX		3
 #define ESP_I2S_BCK_DIV_MAX		64
 
 /* Slots of a frame, each with an enable bit in RX_TDM_CTRL and TX_TDM_CTRL */
@@ -169,6 +171,7 @@ struct esp_i2s {
 	struct esp_i2s_tdm idle_tdm;
 	unsigned int rate;
 	unsigned int width;
+	unsigned int bck_div;
 	struct esp_i2s_tdm cur_tdm;
 	unsigned int open;
 	unsigned int configured;
@@ -306,11 +309,19 @@ static unsigned int esp_i2s_frame_bits(const struct esp_i2s_tdm *tdm,
 	return tdm->slots * (tdm->slot_width ?: width);
 }
 
+static unsigned int esp_i2s_bck_div_min(int stream)
+{
+	return stream == SNDRV_PCM_STREAM_PLAYBACK ? ESP_I2S_BCK_DIV_MIN_TX :
+						     ESP_I2S_BCK_DIV_MIN;
+}
+
 /*
  * The master clock the card asked for or, when it did not, the default one
- * unless BCK cannot be divided from it.
+ * unless BCK cannot be divided from it. A playback leaves room for a capture
+ * to join it when the source clock is fast enough for that.
  */
-static unsigned long esp_i2s_get_mclk(struct esp_i2s *i2s, unsigned int rate,
+static unsigned long esp_i2s_get_mclk(struct esp_i2s *i2s, int stream,
+				      unsigned long src, unsigned int rate,
 				      unsigned long bclk)
 {
 	unsigned long mclk = rate * ESP_I2S_MCLK_FS;
@@ -321,6 +332,9 @@ static unsigned long esp_i2s_get_mclk(struct esp_i2s *i2s, unsigned int rate,
 	if (mclk % bclk || mclk / bclk < ESP_I2S_BCK_DIV_MIN)
 		mclk = bclk * ESP_I2S_BCK_DIV_MIN;
 
+	if (!esp_i2s_mclk_valid(src, mclk))
+		mclk = bclk * esp_i2s_bck_div_min(stream);
+
 	return mclk;
 }
 
@@ -329,8 +343,8 @@ static unsigned long esp_i2s_get_mclk(struct esp_i2s *i2s, unsigned int rate,
  * the transmitter makes BCK and WS in every case, and the receiver needs the
  * same master clock to sample them.
  */
-static int esp_i2s_configure(struct esp_i2s *i2s, unsigned int rate,
-			     unsigned int width)
+static int esp_i2s_configure(struct esp_i2s *i2s, int stream,
+			     unsigned int rate, unsigned int width)
 {
 	unsigned int format = i2s->fmt & SND_SOC_DAIFMT_FORMAT_MASK;
 	const struct esp_i2s_tdm *tdm = &i2s->tdm;
@@ -338,7 +352,7 @@ static int esp_i2s_configure(struct esp_i2s *i2s, unsigned int rate,
 	unsigned int frame_bits = esp_i2s_frame_bits(tdm, width);
 	unsigned long src = clk_get_rate(i2s->clk_src);
 	unsigned long bclk = rate * frame_bits;
-	unsigned long mclk = esp_i2s_get_mclk(i2s, rate, bclk);
+	unsigned long mclk = esp_i2s_get_mclk(i2s, stream, src, rate, bclk);
 	u32 div_n, div_a, div_b, bck_div;
 	u32 conf, conf1, tdm_ctrl, ws_width;
 	unsigned long flags;
@@ -359,7 +373,8 @@ static int esp_i2s_configure(struct esp_i2s *i2s, unsigned int rate,
 	}
 
 	bck_div = mclk / bclk;
-	if (bck_div < ESP_I2S_BCK_DIV_MIN || bck_div > ESP_I2S_BCK_DIV_MAX) {
+	if (bck_div < esp_i2s_bck_div_min(stream) ||
+	    bck_div > ESP_I2S_BCK_DIV_MAX) {
 		dev_err(i2s->dev, "unsupported master clock to BCK ratio %u\n",
 			bck_div);
 		return -EINVAL;
@@ -467,6 +482,8 @@ static int esp_i2s_configure(struct esp_i2s *i2s, unsigned int rate,
 
 	spin_unlock_irqrestore(&i2s->lock, flags);
 
+	i2s->bck_div = bck_div;
+
 	return 0;
 }
 
@@ -570,7 +587,9 @@ static int esp_i2s_set_tdm_slot(struct snd_soc_dai *dai, unsigned int tx_mask,
 static int esp_i2s_rule_rate(struct snd_pcm_hw_params *params,
 			     struct snd_pcm_hw_rule *rule)
 {
-	struct esp_i2s *i2s = rule->private;
+	struct snd_pcm_substream *substream = rule->private;
+	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+	struct esp_i2s *i2s = snd_soc_dai_get_drvdata(snd_soc_rtd_to_cpu(rtd, 0));
 	unsigned int width = hw_param_interval(params, rule->deps[0])->min;
 	unsigned long src = clk_get_rate(i2s->clk_src);
 	struct snd_interval range;
@@ -586,7 +605,7 @@ static int esp_i2s_rule_rate(struct snd_pcm_hw_params *params,
 
 	snd_interval_any(&range);
 	range.max = div_u64((u64)src * 100 - 1,
-			    199 * ESP_I2S_BCK_DIV_MIN * bits);
+			    199 * esp_i2s_bck_div_min(substream->stream) * bits);
 
 	return snd_interval_refine(hw_param_interval(params, rule->var), &range);
 }
@@ -629,7 +648,7 @@ static int esp_i2s_startup(struct snd_pcm_substream *substream,
 		return ret;
 
 	ret = snd_pcm_hw_rule_add(runtime, 0, SNDRV_PCM_HW_PARAM_RATE,
-				  esp_i2s_rule_rate, i2s,
+				  esp_i2s_rule_rate, substream,
 				  SNDRV_PCM_HW_PARAM_SAMPLE_BITS, -1);
 	if (ret < 0)
 		return ret;
@@ -679,12 +698,16 @@ static int esp_i2s_hw_params(struct snd_pcm_substream *substream,
 	}
 
 	if (i2s->configured & ~BIT(substream->stream)) {
-		/* The other direction owns the clocks: they are shared. */
+		/*
+		 * The other direction owns the clocks: they are shared. Those
+		 * of a playback may be too fast for the receiver.
+		 */
 		if (rate != i2s->rate || width != i2s->width ||
+		    i2s->bck_div < esp_i2s_bck_div_min(substream->stream) ||
 		    memcmp(&i2s->tdm, &i2s->cur_tdm, sizeof(i2s->tdm)))
 			ret = -EINVAL;
 	} else {
-		ret = esp_i2s_configure(i2s, rate, width);
+		ret = esp_i2s_configure(i2s, substream->stream, rate, width);
 	}
 	if (ret)
 		goto out;
