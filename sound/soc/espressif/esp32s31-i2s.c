@@ -7,11 +7,14 @@
  * Author: Giulio Benetti <giulio.benetti@benettiengineering.com>
  *
  * The controller has a transmitter and a receiver, each with its own clock
- * and its own BCK and WS. Only the standard two-slot mode with the SoC
- * providing the clocks is implemented: the transmitter generates BCK and WS
- * and the receiver takes them from it inside the controller, the way the
- * vendor driver runs a full-duplex port. The transmitter therefore also runs,
- * without data, while only capturing.
+ * and its own BCK and WS. Only the SoC providing the clocks is implemented:
+ * the transmitter generates BCK and WS and the receiver takes them from it
+ * inside the controller, the way the vendor driver runs a full-duplex port.
+ * The transmitter therefore also runs, without data, while only capturing.
+ *
+ * A frame has two slots, or up to 16 with TDM. The hardware makes no
+ * difference between the two. Each direction uses its own set of slots of the
+ * frame they share.
  *
  * The module clocks are in HP_SYS_CLKRST, not in the controller: a source
  * select and a fractional divider N + b/a giving the master clock, from
@@ -19,10 +22,12 @@
  */
 
 #include <linux/bitfield.h>
+#include <linux/bitops.h>
 #include <linux/bits.h>
 #include <linux/clk.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
+#include <linux/math64.h>
 #include <linux/mfd/syscon.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
@@ -31,6 +36,7 @@
 #include <linux/regmap.h>
 #include <linux/reset.h>
 #include <linux/spinlock.h>
+#include <linux/string.h>
 
 #include <sound/dmaengine_pcm.h>
 #include <sound/pcm_params.h>
@@ -116,6 +122,9 @@
 #define ESP_I2S_BCK_DIV_MIN		4
 #define ESP_I2S_BCK_DIV_MAX		64
 
+/* Slots of a frame, each with an enable bit in RX_TDM_CTRL and TX_TDM_CTRL */
+#define ESP_I2S_SLOTS_MAX		16
+
 #define ESP_I2S_UPDATE_TIMEOUT_US	1000
 
 /*
@@ -126,6 +135,24 @@
 #define ESP_I2S_PERIOD_BYTES_MAX	4092
 #define ESP_I2S_BUFFER_BYTES_MAX	(32 * 1024)
 #define ESP_I2S_BUFFER_BYTES_PREALLOC	(16 * 1024)
+
+/**
+ * struct esp_i2s_tdm - slots of a frame
+ * @slots: number of slots
+ * @slot_width: BCK cycles per slot, 0 for as many as the sample has bits
+ * @mask: slots in use, for each stream direction
+ */
+struct esp_i2s_tdm {
+	unsigned int slots;
+	unsigned int slot_width;
+	unsigned int mask[SNDRV_PCM_STREAM_LAST + 1];
+};
+
+/* Left and right, when no TDM slots are set */
+static const struct esp_i2s_tdm esp_i2s_stereo = {
+	.slots = 2,
+	.mask = { 0x3, 0x3 },
+};
 
 struct esp_i2s {
 	struct device *dev;
@@ -138,8 +165,11 @@ struct esp_i2s {
 	struct mutex cfg_lock;
 	unsigned int fmt;
 	unsigned int sysclk;
+	struct esp_i2s_tdm tdm;
+	struct esp_i2s_tdm idle_tdm;
 	unsigned int rate;
 	unsigned int width;
+	struct esp_i2s_tdm cur_tdm;
 	unsigned int open;
 	unsigned int configured;
 
@@ -263,6 +293,37 @@ static void esp_i2s_write_mclk_div(struct esp_i2s *i2s, unsigned int ctrl,
 			   FIELD_PREP(ESP_I2S_CLK_DIV_N, div_n));
 }
 
+/* The vendor driver refuses a divider below 1.99. */
+static bool esp_i2s_mclk_valid(unsigned long src, unsigned long mclk)
+{
+	return (u64)src * 100 > (u64)mclk * 199;
+}
+
+/* BCK cycles per frame */
+static unsigned int esp_i2s_frame_bits(const struct esp_i2s_tdm *tdm,
+				       unsigned int width)
+{
+	return tdm->slots * (tdm->slot_width ?: width);
+}
+
+/*
+ * The master clock the card asked for or, when it did not, the default one
+ * unless BCK cannot be divided from it.
+ */
+static unsigned long esp_i2s_get_mclk(struct esp_i2s *i2s, unsigned int rate,
+				      unsigned long bclk)
+{
+	unsigned long mclk = rate * ESP_I2S_MCLK_FS;
+
+	if (i2s->sysclk)
+		return i2s->sysclk;
+
+	if (mclk % bclk || mclk / bclk < ESP_I2S_BCK_DIV_MIN)
+		mclk = bclk * ESP_I2S_BCK_DIV_MIN;
+
+	return mclk;
+}
+
 /*
  * Program the clocks and the frame of both the transmitter and the receiver:
  * the transmitter makes BCK and WS in every case, and the receiver needs the
@@ -271,14 +332,25 @@ static void esp_i2s_write_mclk_div(struct esp_i2s *i2s, unsigned int ctrl,
 static int esp_i2s_configure(struct esp_i2s *i2s, unsigned int rate,
 			     unsigned int width)
 {
+	unsigned int format = i2s->fmt & SND_SOC_DAIFMT_FORMAT_MASK;
+	const struct esp_i2s_tdm *tdm = &i2s->tdm;
+	unsigned int slot_width = tdm->slot_width ?: width;
+	unsigned int frame_bits = esp_i2s_frame_bits(tdm, width);
 	unsigned long src = clk_get_rate(i2s->clk_src);
-	unsigned long bclk = rate * width * 2;
-	unsigned long mclk = i2s->sysclk ?: rate * ESP_I2S_MCLK_FS;
+	unsigned long bclk = rate * frame_bits;
+	unsigned long mclk = esp_i2s_get_mclk(i2s, rate, bclk);
 	u32 div_n, div_a, div_b, bck_div;
-	u32 conf, conf1, tdm, ws_width;
+	u32 conf, conf1, tdm_ctrl, ws_width;
 	unsigned long flags;
 	bool msb_shift, ws_pol;
 	int ret;
+
+	/* The vendor driver allows a single slot only with a pulse on WS. */
+	if (tdm->slots < 2 && (format == SND_SOC_DAIFMT_I2S ||
+			       format == SND_SOC_DAIFMT_LEFT_J)) {
+		dev_err(i2s->dev, "a single slot needs a DSP format\n");
+		return -EINVAL;
+	}
 
 	if (mclk % bclk) {
 		dev_err(i2s->dev, "master clock %lu Hz is not a multiple of BCK %lu Hz\n",
@@ -293,8 +365,7 @@ static int esp_i2s_configure(struct esp_i2s *i2s, unsigned int rate,
 		return -EINVAL;
 	}
 
-	/* The vendor driver refuses a divider below 1.99. */
-	if ((u64)src * 100 <= (u64)mclk * 199)
+	if (!esp_i2s_mclk_valid(src, mclk))
 		return -EINVAL;
 
 	ret = esp_i2s_calc_mclk_div(src, mclk, &div_n, &div_a, &div_b);
@@ -315,14 +386,14 @@ static int esp_i2s_configure(struct esp_i2s *i2s, unsigned int rate,
 
 	/*
 	 * I2S and DSP_A delay the data by one bit. Only I2S starts the frame
-	 * with WS low. WS toggles every slot, or in the DSP formats is a pulse
-	 * of one bit at the start of the frame.
+	 * with WS low. WS toggles in the middle of the frame, or in the DSP
+	 * formats is a pulse of one bit at its start.
 	 */
-	switch (i2s->fmt & SND_SOC_DAIFMT_FORMAT_MASK) {
+	switch (format) {
 	case SND_SOC_DAIFMT_LEFT_J:
 		msb_shift = false;
 		ws_pol = true;
-		ws_width = width;
+		ws_width = frame_bits / 2;
 		break;
 	case SND_SOC_DAIFMT_DSP_A:
 		msb_shift = true;
@@ -337,7 +408,7 @@ static int esp_i2s_configure(struct esp_i2s *i2s, unsigned int rate,
 	default:
 		msb_shift = true;
 		ws_pol = false;
-		ws_width = width;
+		ws_width = frame_bits / 2;
 		break;
 	}
 	if ((i2s->fmt & SND_SOC_DAIFMT_INV_MASK) == SND_SOC_DAIFMT_NB_IF)
@@ -350,14 +421,14 @@ static int esp_i2s_configure(struct esp_i2s *i2s, unsigned int rate,
 	if (ws_pol)
 		conf |= ESP_I2S_CONF_WS_IDLE_POL;
 
-	/* Two slots as wide as the samples. */
+	/* The samples are left-aligned in the slots. */
 	conf1 = FIELD_PREP(ESP_I2S_CONF1_TDM_WS_WIDTH, ws_width - 1) |
 		FIELD_PREP(ESP_I2S_CONF1_BITS_MOD, width - 1) |
-		FIELD_PREP(ESP_I2S_CONF1_HALF_SAMPLE_BITS, width - 1) |
-		FIELD_PREP(ESP_I2S_CONF1_TDM_CHAN_BITS, width - 1);
+		FIELD_PREP(ESP_I2S_CONF1_HALF_SAMPLE_BITS, frame_bits / 2 - 1) |
+		FIELD_PREP(ESP_I2S_CONF1_TDM_CHAN_BITS, slot_width - 1);
 
-	tdm = FIELD_PREP(ESP_I2S_TDM_CHAN_EN, 0x3) |
-	      FIELD_PREP(ESP_I2S_TDM_TOT_CHAN_NUM, 1);
+	/* The buffers hold the data of the enabled slots only. */
+	tdm_ctrl = FIELD_PREP(ESP_I2S_TDM_TOT_CHAN_NUM, tdm->slots - 1);
 
 	spin_lock_irqsave(&i2s->lock, flags);
 
@@ -374,7 +445,9 @@ static int esp_i2s_configure(struct esp_i2s *i2s, unsigned int rate,
 	writel(conf1, i2s->base + ESP_I2S_TX_CONF1);
 	esp_i2s_update_bits(i2s, ESP_I2S_TX_TDM_CTRL,
 			    ESP_I2S_TDM_CHAN_EN | ESP_I2S_TDM_TOT_CHAN_NUM |
-			    ESP_I2S_TX_TDM_SKIP_MSK_EN, tdm);
+			    ESP_I2S_TX_TDM_SKIP_MSK_EN,
+			    tdm_ctrl | FIELD_PREP(ESP_I2S_TDM_CHAN_EN,
+						  tdm->mask[SNDRV_PCM_STREAM_PLAYBACK]));
 
 	esp_i2s_pulse(i2s, ESP_I2S_RX_CONF, ESP_I2S_CONF_RESET);
 	esp_i2s_update_bits(i2s, ESP_I2S_RX_CONF,
@@ -387,7 +460,8 @@ static int esp_i2s_configure(struct esp_i2s *i2s, unsigned int rate,
 	writel(conf1, i2s->base + ESP_I2S_RX_CONF1);
 	esp_i2s_update_bits(i2s, ESP_I2S_RX_TDM_CTRL,
 			    ESP_I2S_TDM_CHAN_EN | ESP_I2S_TDM_TOT_CHAN_NUM,
-			    tdm);
+			    tdm_ctrl | FIELD_PREP(ESP_I2S_TDM_CHAN_EN,
+						  tdm->mask[SNDRV_PCM_STREAM_CAPTURE]));
 	esp_i2s_update_bits(i2s, ESP_I2S_RX_PDM2PCM_CONF,
 			    ESP_I2S_RX_PDM2PCM_EN, 0);
 
@@ -449,10 +523,116 @@ static int esp_i2s_set_sysclk(struct snd_soc_dai *dai, int clk_id,
 	return 0;
 }
 
+/*
+ * No slots means the two of the I2S formats again. Slots that are not enabled
+ * are sent as zeros: the data pin is never released.
+ *
+ * A card may set the slots again for the parameters of a stream. That lasts
+ * until no stream is open, so as not to restrict the next one.
+ */
+static int esp_i2s_set_tdm_slot(struct snd_soc_dai *dai, unsigned int tx_mask,
+				unsigned int rx_mask, int slots, int slot_width)
+{
+	struct esp_i2s *i2s = snd_soc_dai_get_drvdata(dai);
+	struct esp_i2s_tdm tdm = esp_i2s_stereo;
+
+	if (slots) {
+		if (slots < 0 || slots > ESP_I2S_SLOTS_MAX ||
+		    ((tx_mask | rx_mask) & ~GENMASK(slots - 1, 0)))
+			return -EINVAL;
+
+		switch (slot_width) {
+		case 0:
+		case 16:
+		case 24:
+		case 32:
+			break;
+		default:
+			return -EINVAL;
+		}
+
+		tdm.slots = slots;
+		tdm.slot_width = slot_width;
+		tdm.mask[SNDRV_PCM_STREAM_PLAYBACK] = tx_mask;
+		tdm.mask[SNDRV_PCM_STREAM_CAPTURE] = rx_mask;
+	}
+
+	mutex_lock(&i2s->cfg_lock);
+	i2s->tdm = tdm;
+	if (!i2s->open)
+		i2s->idle_tdm = tdm;
+	mutex_unlock(&i2s->cfg_lock);
+
+	return 0;
+}
+
+/* BCK, and with it the rate, is limited by the source of the module clocks. */
+static int esp_i2s_rule_rate(struct snd_pcm_hw_params *params,
+			     struct snd_pcm_hw_rule *rule)
+{
+	struct esp_i2s *i2s = rule->private;
+	unsigned int width = hw_param_interval(params, rule->deps[0])->min;
+	unsigned long src = clk_get_rate(i2s->clk_src);
+	struct snd_interval range;
+	unsigned int bits;
+
+	mutex_lock(&i2s->cfg_lock);
+	bits = esp_i2s_frame_bits(&i2s->tdm, width);
+	mutex_unlock(&i2s->cfg_lock);
+
+	/* Not refined yet */
+	if (!bits)
+		return 0;
+
+	snd_interval_any(&range);
+	range.max = div_u64((u64)src * 100 - 1,
+			    199 * ESP_I2S_BCK_DIV_MIN * bits);
+
+	return snd_interval_refine(hw_param_interval(params, rule->var), &range);
+}
+
 static int esp_i2s_startup(struct snd_pcm_substream *substream,
 			   struct snd_soc_dai *dai)
 {
 	struct esp_i2s *i2s = snd_soc_dai_get_drvdata(dai);
+	struct snd_pcm_runtime *runtime = substream->runtime;
+	unsigned int channels, slot_width;
+	int ret;
+
+	mutex_lock(&i2s->cfg_lock);
+	channels = hweight32(i2s->tdm.mask[substream->stream]);
+	slot_width = i2s->tdm.slot_width;
+	mutex_unlock(&i2s->cfg_lock);
+
+	/* All the slots may belong to the other direction. */
+	if (!channels)
+		return -EINVAL;
+
+	/* One channel for each enabled slot */
+	ret = snd_pcm_hw_constraint_single(runtime, SNDRV_PCM_HW_PARAM_CHANNELS,
+					   channels);
+	if (ret < 0)
+		return ret;
+
+	if (slot_width) {
+		ret = snd_pcm_hw_constraint_minmax(runtime,
+						   SNDRV_PCM_HW_PARAM_SAMPLE_BITS,
+						   0, slot_width);
+		if (ret < 0)
+			return ret;
+	}
+
+	/* The DMA wants whole words, which an odd number of slots may not give. */
+	ret = snd_pcm_hw_constraint_step(runtime, 0,
+					 SNDRV_PCM_HW_PARAM_PERIOD_BYTES, 4);
+	if (ret < 0)
+		return ret;
+
+	ret = snd_pcm_hw_rule_add(runtime, 0, SNDRV_PCM_HW_PARAM_RATE,
+				  esp_i2s_rule_rate, i2s,
+				  SNDRV_PCM_HW_PARAM_SAMPLE_BITS, -1);
+	if (ret < 0)
+		return ret;
 
 	mutex_lock(&i2s->cfg_lock);
 	i2s->open++;
@@ -468,6 +648,7 @@ static void esp_i2s_shutdown(struct snd_pcm_substream *substream,
 
 	mutex_lock(&i2s->cfg_lock);
 	if (!--i2s->open) {
+		i2s->tdm = i2s->idle_tdm;
 		regmap_update_bits(i2s->clkrst,
 				   i2s->clkrst_reg + ESP_I2S_CLKRST_TX_CTRL,
 				   ESP_I2S_CLK_EN, 0);
@@ -489,9 +670,18 @@ static int esp_i2s_hw_params(struct snd_pcm_substream *substream,
 
 	mutex_lock(&i2s->cfg_lock);
 
+	/* The card may have changed the slots since the stream was opened. */
+	if (params_channels(params) !=
+	    hweight32(i2s->tdm.mask[substream->stream]) ||
+	    (i2s->tdm.slot_width && i2s->tdm.slot_width < width)) {
+		ret = -EINVAL;
+		goto out;
+	}
+
 	if (i2s->configured & ~BIT(substream->stream)) {
 		/* The other direction owns the clocks: they are shared. */
-		if (rate != i2s->rate || width != i2s->width)
+		if (rate != i2s->rate || width != i2s->width ||
+		    memcmp(&i2s->tdm, &i2s->cur_tdm, sizeof(i2s->tdm)))
 			ret = -EINVAL;
 	} else {
 		ret = esp_i2s_configure(i2s, rate, width);
@@ -501,6 +691,7 @@ static int esp_i2s_hw_params(struct snd_pcm_substream *substream,
 
 	i2s->rate = rate;
 	i2s->width = width;
+	i2s->cur_tdm = i2s->tdm;
 	i2s->configured |= BIT(substream->stream);
 
 	/*
@@ -671,6 +862,7 @@ static int esp_i2s_trigger(struct snd_pcm_substream *substream, int cmd,
 static const struct snd_soc_dai_ops esp_i2s_dai_ops = {
 	.set_fmt = esp_i2s_set_fmt,
 	.set_sysclk = esp_i2s_set_sysclk,
+	.set_tdm_slot = esp_i2s_set_tdm_slot,
 	.startup = esp_i2s_startup,
 	.shutdown = esp_i2s_shutdown,
 	.hw_params = esp_i2s_hw_params,
@@ -685,15 +877,15 @@ static struct snd_soc_dai_driver esp_i2s_dai = {
 	.name = "esp32s31-i2s",
 	.playback = {
 		.stream_name = "Playback",
-		.channels_min = 2,
-		.channels_max = 2,
+		.channels_min = 1,
+		.channels_max = ESP_I2S_SLOTS_MAX,
 		.rates = SNDRV_PCM_RATE_8000_48000,
 		.formats = ESP_I2S_FORMATS,
 	},
 	.capture = {
 		.stream_name = "Capture",
-		.channels_min = 2,
-		.channels_max = 2,
+		.channels_min = 1,
+		.channels_max = ESP_I2S_SLOTS_MAX,
 		.rates = SNDRV_PCM_RATE_8000_48000,
 		.formats = ESP_I2S_FORMATS,
 	},
@@ -744,6 +936,8 @@ static int esp_i2s_probe(struct platform_device *pdev)
 	i2s->dev = dev;
 	i2s->fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_NB_NF |
 		   SND_SOC_DAIFMT_BP_FP;
+	i2s->tdm = esp_i2s_stereo;
+	i2s->idle_tdm = esp_i2s_stereo;
 	spin_lock_init(&i2s->lock);
 	ret = devm_mutex_init(dev, &i2s->cfg_lock);
 	if (ret)
